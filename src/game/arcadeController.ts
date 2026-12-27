@@ -477,7 +477,7 @@ export class ArcadeController {
     for (const ev of events) {
       if (
         (this.activeGame === 'holi' && ev.type === 'holi_hit') ||
-        (this.activeGame === 'diwali' && ev.type === 'diwali_cascade' && ev.depth >= 2) ||
+        (this.activeGame === 'diwali' && ev.type === 'diya_lit') ||
         (this.activeGame === 'sankranti' && (ev.type === 'kite_star' || ev.type === 'kite_cut')) ||
         (this.activeGame === 'onam' && ev.type === 'boat_pickup')
       ) {
@@ -542,7 +542,7 @@ export class ArcadeController {
     if (this.activeGame === 'holi' && this.holi) {
       detailLabel = `${this.holi.world.hits} targets popped · Max ${this.holi.maxCombo}× streak`;
     } else if (this.activeGame === 'diwali' && this.diwali) {
-      detailLabel = `${this.diwali.world.totalCascade} orbs chained · Best ${this.diwali.world.bestChain}× cascade`;
+      detailLabel = `${this.diwali.world.totalIgnited} diyas illuminated · Max ${this.diwali.maxCombo}× streak`;
     } else if (this.activeGame === 'sankranti' && this.sankranti) {
       detailLabel = `${this.sankranti.world.starsCollected} stars collected · ${this.sankranti.world.kitesCut} kites cut`;
     } else if (this.activeGame === 'onam' && this.onam) {

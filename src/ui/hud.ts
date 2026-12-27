@@ -505,7 +505,7 @@ export class ArcadeHUD {
             }
           }
         } else if (s.activeGame === 'diwali' && s.diwali) {
-          extraBox.innerHTML = `Chained <strong data-stat="extra">${s.diwali.totalCascade}</strong> · Best <strong>${s.diwali.bestChain}×</strong>`;
+          extraBox.innerHTML = `Lit <strong data-stat="extra">${s.diwali.litCount}/12</strong>`;
         } else {
           extraBox.innerHTML = `Combo <strong data-stat="extra">${s.combo}×</strong>`;
         }

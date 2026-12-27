@@ -55,7 +55,7 @@ kaalachakra/
 │   │   ├── arcadeController.ts # Login, Solo/Multiplayer turns, 4-move trial, 120 Hz loop & scores
 │   │   └── engines/
 │   │       ├── holiEngine.ts   # Moving balloons, combo streaks, slow-mo & mud decoys
-│   │       ├── diwaliEngine.ts # Domino Sky Cascade firework shockwaves & Golden Mega chain explosions
+│   │       ├── diwaliEngine.ts # 12 palace diyas, night gusts, Golden chain waves & All-12 Maha Jackpot
 │   │       ├── sankrantiEngine.ts # Easy Left/Right kite gliding, SPACE Manja Slash, stars & flapping crows
 │   │       └── onamEngine.ts   # Subway-Surfers 3-lane snake boat racing, lotuses, boosts & AI boats
 │   ├── audio/
@@ -91,7 +91,7 @@ kaalachakra/
 | Festival Game | Guided Warm-up & Gameplay | Controls |
 |---|---|---|
 | **Holi — Colour Blast** | Practice popping `4` bright balloons, then score combos (`1×`–`5×`) across moving targets & golden slow-motion orbs while avoiding mud decoys. | Click or Tap balloons |
-| **Diwali — Sky Cascade** | Domino chain-reaction firework puzzle: tap intersections between drifting Sky Orbs & Golden Mega Shells to launch **expanding Shockwave Rings**—every orb caught spawns its own blast wave for massive `5×–12×` cascades! | Tap Clusters to Chain-Explode |
+| **Diwali — Light the Night** | Practice lighting `4` calm diyas, then tap dark unlit diyas across three palace steps before wind gusts extinguish flames; Golden Diyas ignite neighbors in chain waves, and lighting all `12/12` triggers a Maha Jackpot (`+300`)! | Click or Tap dark diyas |
 | **Sankranti — Kite Clash** | Simple single-plane steering (**no Up/Down**): glide Left/Right to catch spinning 3D Golden Stars & cyan Turbo Rings, weave past flapping crows, and hit **`SPACE`** to slice rival kites cleanly (`Kai Po Che!` resets Slash cooldown!). | `← / →`, `A / D`, Drag + **`SPACE` Slash** |
 | **Onam — Boat Rush** | **Subway-Surfers-style 3 Lanes (`Left` · `Middle` · `Right`)**: Each click/key shifts strictly one lane at a time (`Middle → Right → Middle → Left`). Collect lotus blossoms, ride blue currents, dodge logs, and overtake 3 AI snake boats. | `← / →`, `A / D`, Left/Right Buttons, or Swipe |
 

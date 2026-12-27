@@ -55,16 +55,16 @@ describe('KAALACHAKRA — Four Festival Engines & Controller', () => {
     expect(rt.world.hits).toBeGreaterThanOrEqual(1);
   });
 
-  it('Diwali: Sky Cascade expands shockwave rings to chain-detonate drifting Sky Orbs', () => {
+  it('Diwali: tapping unlit palace diyas lights them with chain waves and score', () => {
     const rt = createDiwaliRuntime(createSeededRng('diwali-test'), 30);
-    const orb = rt.world.orbs.find((o) => o.kind !== 'dud')!;
-    expect(orb).toBeTruthy();
+    const unlit = rt.world.diyas.find((d) => !d.lit)!;
+    expect(unlit).toBeTruthy();
 
-    const ev = tapDiwaliAt(rt, orb.x, orb.z);
-    for (let i = 0; i < 45; i++) stepDiwali(rt, FIXED_DT);
-    expect(ev.some((e) => e.type === 'diwali_cascade')).toBe(true);
+    const ev = tapDiwaliAt(rt, unlit.x, unlit.z);
+    for (let i = 0; i < 30; i++) stepDiwali(rt, FIXED_DT);
+    expect(ev.some((e) => e.type === 'diya_lit')).toBe(true);
     expect(rt.score).toBeGreaterThan(0);
-    expect(rt.world.totalCascade).toBeGreaterThanOrEqual(1);
+    expect(rt.world.litCount).toBeGreaterThan(8);
   });
 
   it('Sankranti: kite steers smoothly Left/Right (no vertical Y) and triggers SPACE Slash Dash', () => {

@@ -44,10 +44,10 @@ export const GAME_CATALOG: Readonly<Record<GameId, GameCatalogEntry>> = {
   diwali: {
     id: 'diwali',
     name: 'Diwali',
-    subtitle: 'Sky Cascade',
-    tagline: 'Tap intersections to launch expanding Golden Firework Rings—chain 10+ drifting Sky Orbs in one blast!',
-    controlHint: 'Tap Clusters to Chain-Explode',
-    trialInstruction: 'Tap near floating Sky Orbs to expand a Golden Chain Ring!',
+    subtitle: 'Light the Night',
+    tagline: 'Tap dark unlit diyas on the palace steps before wind blows them out. Golden diyas ignite neighbors!',
+    controlHint: 'Tap Dark Unlit Diyas',
+    trialInstruction: 'Tap a dark diya with an orange ring to light it!',
     accentHex: '#FFB72B',
     secondaryHex: '#FFF3B0',
   },
@@ -105,36 +105,22 @@ export interface HoliWorldState {
   readonly lastCallout: string;
 }
 
-export interface CascadeOrb {
-  readonly id: number;
-  readonly kind: 'orb' | 'mega' | 'dud';
-  readonly x: number;
-  readonly z: number;
-  readonly vx: number;
-  readonly vz: number;
-  readonly radius: number;
-  readonly colorIndex: number;
-}
-
-export interface BlastWave {
+export interface DiyaSlot {
   readonly id: number;
   readonly x: number;
+  readonly y: number;
   readonly z: number;
-  readonly radius: number;
-  readonly maxRadius: number;
-  readonly age: number;
-  readonly life: number;
-  readonly depth: number;
-  readonly colorIndex: number;
+  readonly lit: boolean;
+  readonly golden: boolean;
+  readonly flameLife: number;
 }
 
 export interface DiwaliWorldState {
-  readonly orbs: readonly CascadeOrb[];
-  readonly waves: readonly BlastWave[];
-  readonly reloadCooldown: number;
-  readonly terraceGlow: number;
-  readonly totalCascade: number;
-  readonly bestChain: number;
+  readonly diyas: readonly DiyaSlot[];
+  readonly windActive: number;
+  readonly windDirection: -1 | 1;
+  readonly litCount: number;
+  readonly totalIgnited: number;
   readonly lastCallout: string;
 }
 
@@ -204,8 +190,8 @@ export interface OnamWorldState {
 export type GameEvent =
   | { readonly type: 'holi_hit'; readonly x: number; readonly y: number; readonly z: number; readonly golden: boolean; readonly combo: number }
   | { readonly type: 'holi_decoy'; readonly x: number; readonly y: number; readonly z: number }
-  | { readonly type: 'diwali_cascade'; readonly x: number; readonly z: number; readonly depth: number; readonly mega: boolean; readonly colorIndex: number }
-  | { readonly type: 'diwali_dud'; readonly x: number; readonly z: number }
+  | { readonly type: 'diya_lit'; readonly x: number; readonly y: number; readonly z: number; readonly chain: boolean }
+  | { readonly type: 'diya_out'; readonly x: number; readonly y: number; readonly z: number }
   | { readonly type: 'kite_star'; readonly x: number; readonly y: number; readonly z: number; readonly power: boolean }
   | { readonly type: 'kite_cut'; readonly x: number; readonly y: number; readonly z: number }
   | { readonly type: 'kite_slash'; readonly x: number }

@@ -1,7 +1,6 @@
 import type {
-  BlastWave,
-  CascadeOrb,
   DiwaliWorldState,
+  DiyaSlot,
   GameEvent,
   RngStream,
 } from '../types.ts';
@@ -13,260 +12,192 @@ export interface DiwaliRuntime {
   elapsed: number;
   duration: number;
   trial: boolean;
-  nextId: number;
-  spawnTimer: number;
-  activeChainCount: number;
+  gustCooldown: number;
+  passiveAccum: number;
   rng: RngStream;
   world: DiwaliWorldState;
 }
 
-const ARENA_X = 4.2;
-const ARENA_Z = 2.6;
+const DIYA_COORDS: readonly (readonly [number, number, number])[] = [
+  [-2.8, 0.7, -2.0],
+  [-0.95, 0.7, -2.0],
+  [0.95, 0.7, -2.0],
+  [2.8, 0.7, -2.0],
+  [-2.8, 0.45, 0.0],
+  [-0.95, 0.45, 0.0],
+  [0.95, 0.45, 0.0],
+  [2.8, 0.45, 0.0],
+  [-2.8, 0.2, 2.0],
+  [-0.95, 0.2, 2.0],
+  [0.95, 0.2, 2.0],
+  [2.8, 0.2, 2.0],
+];
 
 export function createDiwaliRuntime(rng: RngStream, duration: number, trial = false): DiwaliRuntime {
-  const rt: DiwaliRuntime = {
+  const initialUnlit = new Set(trial ? [1, 4, 6, 9, 10] : [1, 4, 7, 10]);
+  const diyas: DiyaSlot[] = DIYA_COORDS.map(([x, y, z], id) => ({
+    id,
+    x,
+    y,
+    z,
+    lit: !initialUnlit.has(id),
+    golden: !trial && (id === 5 || id === 7),
+    flameLife: rng.range(4.2, 7.2),
+  }));
+
+  return {
     score: 0,
     combo: 0,
     maxCombo: 0,
     elapsed: 0,
     duration,
     trial,
-    nextId: 1,
-    spawnTimer: 0.2,
-    activeChainCount: 0,
+    gustCooldown: 1.8,
+    passiveAccum: 0,
     rng,
     world: {
-      orbs: [],
-      waves: [],
-      reloadCooldown: 0,
-      terraceGlow: 0.65,
-      totalCascade: 0,
-      bestChain: 0,
+      diyas,
+      windActive: 0,
+      windDirection: 1,
+      litCount: diyas.filter((d) => d.lit).length,
+      totalIgnited: 0,
       lastCallout: trial
-        ? 'Practice 1/4: Tap near glowing Sky Orbs to start a Domino Cascade!'
-        : 'Tap crossing Sky Orbs to unleash expanding Firework Chains!',
+        ? 'Practice 1/4: Tap any dark diya to light it!'
+        : 'Tap dark unlit diyas to illuminate the palace!',
     },
-  };
-
-  // Pre-populate night sky cleanly with drifting clusterable Sky Orbs
-  const initialCount = trial ? 10 : 14;
-  for (let i = 0; i < initialCount; i++) {
-    spawnOrb(rt, true);
-  }
-  return rt;
-}
-
-function spawnOrb(rt: DiwaliRuntime, anywhere = false): void {
-  const progress = Math.min(1, rt.elapsed / rt.duration);
-  const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
-  const roll = rt.rng.next();
-  const megaChance = rush ? 0.24 : 0.16;
-  const dudChance = rt.trial ? 0 : 0.08 + progress * 0.06;
-  const kind: CascadeOrb['kind'] =
-    roll < megaChance ? 'mega' : roll < megaChance + dudChance ? 'dud' : 'orb';
-
-  const angle = rt.rng.range(0, Math.PI * 2);
-  const speed = rt.trial ? 0.85 : 1.15 + progress * 0.65;
-  const edge = rt.rng.int(0, 3);
-  let x = rt.rng.range(-ARENA_X * 0.82, ARENA_X * 0.82);
-  let z = rt.rng.range(-ARENA_Z * 0.75, ARENA_Z * 0.75);
-  if (!anywhere) {
-    if (edge === 0) x = -ARENA_X;
-    else if (edge === 1) x = ARENA_X;
-    else if (edge === 2) z = -ARENA_Z;
-    else z = ARENA_Z;
-  }
-
-  const orb: CascadeOrb = {
-    id: rt.nextId++,
-    kind,
-    x,
-    z,
-    vx: Math.cos(angle) * speed,
-    vz: Math.sin(angle) * speed,
-    radius: kind === 'mega' ? 0.42 : 0.34,
-    colorIndex: rt.rng.int(0, 3),
-  };
-
-  rt.world = {
-    ...rt.world,
-    orbs: [...rt.world.orbs, orb],
   };
 }
 
 export function stepDiwali(rt: DiwaliRuntime, dt: number): GameEvent[] {
   const events: GameEvent[] = [];
+  if (rt.trial) return events; // Wind stays calm during gentle practice trial
   rt.elapsed += dt;
   const progress = Math.min(1, rt.elapsed / rt.duration);
-  const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
-  const reloadCooldown = Math.max(0, rt.world.reloadCooldown - dt);
 
-  // Maintain lively clusterable orb density in the sky
-  const targetDensity = rt.trial ? 11 : rush ? 18 : 15;
-  rt.spawnTimer -= dt;
-  if (rt.spawnTimer <= 0 && rt.world.orbs.length < targetDensity) {
-    spawnOrb(rt);
-    rt.spawnTimer = rush ? 0.16 : 0.28;
-  }
+  rt.gustCooldown -= dt;
+  let windActive = Math.max(0, rt.world.windActive - dt);
+  let windDirection = rt.world.windDirection;
+  const diyas = rt.world.diyas.map((d) => ({ ...d }));
 
-  // Advance & bounce orbs smoothly within the sky arena
-  const movedOrbs: CascadeOrb[] = rt.world.orbs.map((o) => {
-    let nx = o.x + o.vx * dt;
-    let nz = o.z + o.vz * dt;
-    let vx = o.vx;
-    let vz = o.vz;
-    if (Math.abs(nx) > ARENA_X) {
-      nx = Math.sign(nx) * ARENA_X;
-      vx = -vx;
-    }
-    if (Math.abs(nz) > ARENA_Z) {
-      nz = Math.sign(nz) * ARENA_Z;
-      vz = -vz;
-    }
-    return { ...o, x: nx, z: nz, vx, vz };
-  });
-
-  // Expand active Shockwave Blast Rings smoothly over their lifetime
-  const nextWaves: BlastWave[] = [];
-  for (const w of rt.world.waves) {
-    const age = w.age + dt;
-    if (age >= w.life) continue;
-    const norm = age / w.life;
-    // Fast bloom (ease-out) then steady linger before fading
-    const radius = w.maxRadius * Math.min(1, Math.sin(Math.min(1, norm * 1.45) * (Math.PI / 2)));
-    nextWaves.push({ ...w, age, radius });
-  }
-
-  if (nextWaves.length === 0) {
-    rt.activeChainCount = 0;
-  }
-
-  // Check Domino Collisions: any orb touched by an active blast wave spawns its OWN blast wave!
-  const remainingOrbs: CascadeOrb[] = [];
-  const spawnedWaves: BlastWave[] = [];
-  let totalCascade = rt.world.totalCascade;
-  let bestChain = rt.world.bestChain;
-  let terraceGlow = Math.max(0.55, rt.world.terraceGlow - dt * 0.4);
-  let lastCallout = rt.world.lastCallout;
-
-  for (const orb of movedOrbs) {
-    let hitWave: BlastWave | null = null;
-    for (const w of nextWaves) {
-      if (Math.hypot(orb.x - w.x, orb.z - w.z) <= w.radius + orb.radius) {
-        hitWave = w;
-        break;
+  // Natural flame countdown
+  const burnRate = 1 + progress * 1.15;
+  for (const d of diyas) {
+    if (d.lit) {
+      d.flameLife -= dt * burnRate;
+      if (d.flameLife <= 0) {
+        d.lit = false;
+        d.golden = rt.rng.next() < 0.22;
+        events.push({ type: 'diya_out', x: d.x, y: d.y, z: d.z });
       }
     }
+  }
 
-    if (!hitWave) {
-      remainingOrbs.push(orb);
-      continue;
+  // Night wind waves extinguish 1-3 diyas faster as round progresses
+  if (rt.gustCooldown <= 0) {
+    windActive = 0.85;
+    windDirection = rt.rng.next() < 0.5 ? -1 : 1;
+    const countToExtinguish = progress > 0.6 ? 3 : progress > 0.25 ? 2 : 1;
+    const litIndices = diyas
+      .map((d, idx) => (d.lit ? idx : -1))
+      .filter((idx) => idx >= 0);
+
+    for (let k = 0; k < countToExtinguish && litIndices.length > 0; k++) {
+      const pickPos = rt.rng.int(0, litIndices.length - 1);
+      const targetIdx = litIndices.splice(pickPos, 1)[0];
+      diyas[targetIdx].lit = false;
+      diyas[targetIdx].golden = rt.rng.next() < 0.26;
+      events.push({
+        type: 'diya_out',
+        x: diyas[targetIdx].x,
+        y: diyas[targetIdx].y,
+        z: diyas[targetIdx].z,
+      });
     }
+    rt.gustCooldown = Math.max(0.85, 2.35 - progress * 1.35);
+  }
 
-    if (orb.kind === 'dud') {
-      rt.score = Math.max(0, rt.score - 45);
-      rt.combo = 0;
-      events.push({ type: 'diwali_dud', x: orb.x, z: orb.z });
-      lastCallout = 'Dark Dud fizzled! -45 pts';
-      continue;
+  const litCount = diyas.filter((d) => d.lit).length;
+
+  // Award steady brightness points every half-second when keeping >= 8 diyas lit
+  rt.passiveAccum += dt;
+  if (rt.passiveAccum >= 0.5) {
+    rt.passiveAccum -= 0.5;
+    if (litCount >= 8) {
+      rt.score += litCount * 3;
     }
-
-    const isMega = orb.kind === 'mega';
-    const depth = hitWave.depth + 1;
-    rt.activeChainCount += 1;
-    rt.combo = Math.max(rt.combo + 1, rt.activeChainCount);
-    rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
-    bestChain = Math.max(bestChain, rt.activeChainCount);
-    totalCascade += 1;
-
-    const chainMult = Math.min(6, depth);
-    const gained = (isMega ? 200 : 85) * chainMult;
-    rt.score += gained;
-    terraceGlow = isMega ? 1.45 : Math.min(1.3, terraceGlow + 0.14);
-
-    spawnedWaves.push({
-      id: rt.nextId++,
-      x: orb.x,
-      z: orb.z,
-      radius: 0.25,
-      maxRadius: isMega ? 2.6 : 1.78,
-      age: 0,
-      life: isMega ? 1.45 : 1.15,
-      depth,
-      colorIndex: orb.colorIndex,
-    });
-
-    events.push({
-      type: 'diwali_cascade',
-      x: orb.x,
-      z: orb.z,
-      depth,
-      mega: isMega,
-      colorIndex: orb.colorIndex,
-    });
-
-    lastCallout =
-      rt.activeChainCount >= 4
-        ? `🔥 ${rt.activeChainCount}× SKY CASCADE! +${gained}`
-        : isMega
-          ? `GOLDEN MEGA WAVE! +${gained}`
-          : `Chain ×${depth}! +${gained}`;
   }
 
   rt.world = {
     ...rt.world,
-    orbs: remainingOrbs,
-    waves: [...nextWaves, ...spawnedWaves].slice(-20),
-    reloadCooldown,
-    terraceGlow,
-    totalCascade,
-    bestChain,
-    lastCallout,
+    diyas,
+    windActive,
+    windDirection,
+    litCount,
   };
 
   return events;
 }
 
-/** Drops an expanding Firework Trigger Ring at the clicked night-sky intersection! */
 export function tapDiwaliAt(rt: DiwaliRuntime, worldX: number, worldZ: number): GameEvent[] {
-  if (rt.world.reloadCooldown > 0) {
-    return [];
+  const events: GameEvent[] = [];
+  let bestSlot: DiyaSlot | null = null;
+  let bestDist = Infinity;
+
+  for (const d of rt.world.diyas) {
+    const dist = Math.hypot(d.x - worldX, d.z - worldZ);
+    if (dist <= 0.95 && dist < bestDist) {
+      bestDist = dist;
+      bestSlot = d;
+    }
   }
 
-  const clampedX = Math.max(-ARENA_X, Math.min(ARENA_X, worldX));
-  const clampedZ = Math.max(-ARENA_Z, Math.min(ARENA_Z, worldZ));
-  rt.activeChainCount = 0;
+  if (!bestSlot || bestSlot.lit) {
+    return events;
+  }
 
-  const triggerWave: BlastWave = {
-    id: rt.nextId++,
-    x: clampedX,
-    z: clampedZ,
-    radius: 0.35,
-    maxRadius: rt.trial ? 2.25 : 1.95,
-    age: 0,
-    life: 1.25,
-    depth: 1,
-    colorIndex: rt.combo % 4,
-  };
+  const diyas = rt.world.diyas.map((d) => ({ ...d }));
+  const target = diyas[bestSlot.id];
+  target.lit = true;
+  target.flameLife = rt.rng.range(4.2, 7.2);
 
-  const event: GameEvent = {
-    type: 'diwali_cascade',
-    x: clampedX,
-    z: clampedZ,
-    depth: 1,
-    mega: false,
-    colorIndex: rt.combo % 4,
-  };
+  let ignitedNow = 1;
+  const isChain = target.golden;
+  if (isChain) {
+    for (const neighbor of diyas) {
+      if (!neighbor.lit && Math.hypot(neighbor.x - target.x, neighbor.z - target.z) <= 2.75) {
+        neighbor.lit = true;
+        neighbor.flameLife = rt.rng.range(4.5, 7.5);
+        neighbor.golden = false;
+        ignitedNow += 1;
+        events.push({ type: 'diya_lit', x: neighbor.x, y: neighbor.y, z: neighbor.z, chain: true });
+      }
+    }
+  }
+  target.golden = false;
+
+  const litCount = diyas.filter((d) => d.lit).length;
+  const fullPalaceBonus = !rt.trial && litCount === diyas.length ? 300 : 0;
+
+  rt.combo += ignitedNow;
+  rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
+  const mult = Math.min(4, 1 + Math.floor(rt.combo / 4));
+  const gained = (isChain ? 200 : 80) * ignitedNow + (mult - 1) * 20 + fullPalaceBonus;
+  rt.score += gained;
+
+  events.push({ type: 'diya_lit', x: target.x, y: target.y, z: target.z, chain: isChain || fullPalaceBonus > 0 });
 
   rt.world = {
     ...rt.world,
-    waves: [...rt.world.waves, triggerWave].slice(-20),
-    reloadCooldown: rt.trial ? 0.35 : 0.72,
-    terraceGlow: 1.05,
-    lastCallout: '✨ Blast Wave Expanding — Catch the Chain!',
+    diyas,
+    litCount,
+    totalIgnited: rt.world.totalIgnited + ignitedNow,
+    lastCallout:
+      fullPalaceBonus > 0
+        ? `ALL 12 LIT! MAHA JACKPOT +${gained}!`
+        : isChain
+          ? `GOLDEN CHAIN WAVE! +${gained} (${ignitedNow} lit)`
+          : `Diya Lit! +${gained} (${litCount}/12 Bright)`,
   };
 
-  // Run one immediate collision check so clicking right on top of an orb explodes it on frame 0!
-  const instantEvents = stepDiwali(rt, 0.016);
-  return [event, ...instantEvents];
+  return events;
 }

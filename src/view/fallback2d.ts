@@ -87,30 +87,22 @@ export class Fallback2DRenderer implements ArcadeRenderer {
   }
 
   private drawDiwali(c: CanvasRenderingContext2D, w: NonNullable<ArcadeSnapshot['diwali']>): void {
-    c.fillStyle = '#221633';
+    c.fillStyle = '#4c2944';
     c.fillRect(-4.8, -3.2, 9.6, 6.4);
-    for (const wave of w.waves) {
-      const fade = Math.max(0, 1 - wave.age / wave.life);
-      c.save();
-      c.globalAlpha = fade * 0.35;
-      c.fillStyle = wave.depth === 1 ? '#ffe885' : GULAL_INKS[wave.colorIndex % 4];
+    for (const d of w.diyas) {
+      c.fillStyle = d.lit ? '#3b2210' : '#0b0914';
       c.beginPath();
-      c.arc(wave.x, wave.z, wave.radius, 0, Math.PI * 2);
+      c.arc(d.x, d.z, 0.5, 0, Math.PI * 2);
       c.fill();
-      c.globalAlpha = fade * 0.9;
-      c.strokeStyle = '#ffffff';
-      c.lineWidth = 0.06;
+      c.strokeStyle = d.lit ? '#ffe885' : d.golden ? '#ffef7a' : '#ff9800';
+      c.lineWidth = 0.08;
       c.stroke();
-      c.restore();
-    }
-    for (const o of w.orbs) {
-      c.fillStyle = o.kind === 'dud' ? '#334155' : o.kind === 'mega' ? '#ffea75' : GULAL_INKS[o.colorIndex];
-      c.beginPath();
-      c.arc(o.x, o.z, o.radius, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = o.kind === 'dud' ? '#ef4444' : '#ffe885';
-      c.lineWidth = 0.05;
-      c.stroke();
+      if (d.lit) {
+        c.fillStyle = '#ffea75';
+        c.beginPath();
+        c.arc(d.x, d.z - 0.08, 0.2, 0, Math.PI * 2);
+        c.fill();
+      }
     }
   }
 
