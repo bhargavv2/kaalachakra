@@ -1,6 +1,6 @@
 import type { CourtyardRenderer, ViewQualityOptions } from './types.ts';
 import type { SimulationSnapshot } from '../game/state.ts';
-import { ActorMotion, CELLS, COLORS, GATES, GULAL_PALETTE, ROLES, clamp, frameDelta } from './effects.ts';
+import { ActorMotion, CELLS, COLORS, GATES, GULAL_PALETTE, ROLES, clamp, frameDelta, nextMoveTarget } from './effects.ts';
 
 const INKS = COLORS.map((n) => `#${n.toString(16).padStart(6, '0')}`);
 const GULAL_INKS = GULAL_PALETTE.map((n) => `#${n.toString(16).padStart(6, '0')}`);
@@ -446,47 +446,54 @@ export class Fallback2DRenderer implements CourtyardRenderer {
     c.strokeStyle = '#ffe484';
     c.stroke();
 
+    if (s.phase === 'playing' || s.phase === 'title') {
+      const target = nextMoveTarget(s);
+      c.lineWidth = 0.05;
+      this.ellipse(target.x, target.z, 0.39, 0.39, '#ffd56b', true);
+    }
+
     const actors = s.sim.actorList
       .map((actor) => ({ actor, pos: this.motion.position(actor, s) }))
       .sort((a, b) => a.pos[1] - b.pos[1]);
 
     for (const {
       actor,
-      pos: [x, z],
+      pos: [x, z, hop],
     } of actors) {
       const i = ROLES.indexOf(actor.role);
       const ink = INKS[i];
       c.globalAlpha = 0.28;
       this.ellipse(x, z, 0.25, 0.14, '#1a1324');
+      const zy = z - hop * 0.7;
       c.globalAlpha = actor.isEcho ? 0.56 : actor.isActive ? 1 : 0.34;
       c.lineWidth = 0.032;
       if (actor.isActive || actor.isEcho) this.ellipse(x, z, 0.29, 0.22, ink, true);
       if (actor.role === 'onam' && z > 0.3) {
         c.fillStyle = '#d99b38';
-        c.fillRect(x - 0.18, z - 0.14, 0.36, 0.32);
+        c.fillRect(x - 0.18, zy - 0.14, 0.36, 0.32);
       }
       c.fillStyle = ink;
       c.beginPath();
-      c.roundRect(x - 0.14, z - 0.52, 0.28, 0.44, 0.13);
+      c.roundRect(x - 0.14, zy - 0.52, 0.28, 0.44, 0.13);
       c.fill();
       this.line(
         [
-          [x + 0.1, z - 0.42],
-          [x + 0.24 + Math.sin(t * 4.5 + i) * 0.07, z - 0.16],
+          [x + 0.1, zy - 0.42],
+          [x + 0.24 + Math.sin(t * 4.5 + i) * 0.07, zy - 0.16],
         ],
         '#ffe6b3',
         0.085,
       );
-      this.ellipse(x, z - 0.62, 0.125, 0.14, '#f3c393');
+      this.ellipse(x, zy - 0.62, 0.125, 0.14, '#f3c393');
       c.globalAlpha = 1;
       c.fillStyle = '#fff6dc';
       c.font = 'bold .18px sans-serif';
       c.textAlign = 'center';
-      if (actor.isActive || actor.isEcho) c.fillText(`${['✿', '☼', '◇', '❋'][i]} ${actor.role.toUpperCase()}`, x, z - 0.9);
+      if (actor.isActive || actor.isEcho) c.fillText(`${['✿', '☼', '◇', '❋'][i]} ${actor.role.toUpperCase()}`, x, zy - 0.9);
       if (actor.isEcho) {
         c.font = '.13px sans-serif';
         c.fillStyle = ink;
-        c.fillText('ECHO', x, z - 1.1);
+        c.fillText('ECHO', x, zy - 1.1);
       }
     }
   }

@@ -18,11 +18,42 @@ export const GATES = [
 export const clamp = (n: number) => Math.max(0, Math.min(1, n));
 export const frameDelta = (dt: number) => (Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0);
 
+/** Compute the exact next tile and yaw angle guiding the active player. */
+export function nextMoveTarget(s: SimulationSnapshot): { x: number; z: number; angle: number; isStation: boolean } {
+  const actor = s.sim.actors[s.sim.activeRole];
+  const [ax, az] = actor?.pos ?? [0, 0];
+  const targets: Record<RoleId, readonly [number, number]> = {
+    holi: [-3, 0],
+    diwali: [3, 0],
+    sankranti: [0, -3],
+    onam: [0, 3],
+  };
+  const [tx, tz] = targets[s.sim.activeRole];
+  if (ax === tx && az === tz) {
+    return { x: tx, z: tz, angle: 0, isStation: true };
+  }
+  let nx = ax;
+  let nz = az;
+  if (tx !== 0 && az !== 0) {
+    nz += az > 0 ? -1 : 1;
+  } else if (tz !== 0 && ax !== 0) {
+    nx += ax > 0 ? -1 : 1;
+  } else if (tx !== 0) {
+    nx += tx > ax ? 1 : -1;
+  } else {
+    nz += tz > az ? 1 : -1;
+  }
+  const dx = nx - ax;
+  const dz = nz - az;
+  const angle = Math.atan2(dx, dz);
+  return { x: nx, z: nz, angle, isStation: false };
+}
+
 /** Keep command origins because intermediate simulation ticks collapse prevPos. */
 export class ActorMotion {
   private origins = new Map<RoleId, { slot: number; x: number; z: number; tx: number; tz: number }>();
 
-  position(actor: ActorState, snapshot: SimulationSnapshot): [number, number] {
+  position(actor: ActorState, snapshot: SimulationSnapshot): [number, number, number] {
     const slot = Math.floor(snapshot.sim.tick / 10);
     let cached = this.origins.get(actor.role);
     if (!cached || cached.slot !== slot || cached.tx !== actor.pos[0] || cached.tz !== actor.pos[1]) {
@@ -37,11 +68,13 @@ export class ActorMotion {
       };
       this.origins.set(actor.role, cached);
     }
+    const moving = cached.x !== cached.tx || cached.z !== cached.tz;
     const t =
       snapshot.phase === 'rewinding' || snapshot.sim.won || snapshot.sim.timedOut
         ? 1
         : clamp((snapshot.sim.tick % 10) / 10);
-    return [cached.x + (cached.tx - cached.x) * t, cached.z + (cached.tz - cached.z) * t];
+    const hop = moving && snapshot.phase === 'playing' ? Math.sin(t * Math.PI) * 0.24 : 0;
+    return [cached.x + (cached.tx - cached.x) * t, cached.z + (cached.tz - cached.z) * t, hop];
   }
 }
 
@@ -72,11 +105,12 @@ export class FestivalEffects {
   private time = 0;
   private cursor = 0;
 
-  private readonly count = 300;
+  private readonly count = 320;
   private readonly positions = new Float32Array(this.count * 3);
   private readonly velocities = new Float32Array(this.count * 3);
   private readonly life = new Float32Array(this.count);
   private readonly powder: THREE.Points;
+  private readonly powderColors: THREE.BufferAttribute;
 
   private readonly mirror = new THREE.Group();
   private readonly beamOuter: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -89,6 +123,7 @@ export class FestivalEffects {
   private readonly ribbonCompanion: THREE.Line;
   private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly shadowGlow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly windStream: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly flags: THREE.Mesh[] = [];
 
   private readonly water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -100,6 +135,11 @@ export class FestivalEffects {
   private readonly stencil = new THREE.Group();
   private readonly matrix = new THREE.Object3D();
 
+  // Pulsing next-move waypoint beacon & directional floor chevron
+  private readonly beaconGroup = new THREE.Group();
+  private readonly beaconRing = flatRing(0.41, 0xffd56b, 0.05);
+  private readonly beaconChevron: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>;
+
   constructor() {
     this.positions.fill(0);
     for (let i = 0; i < this.count; i++) this.positions[i * 3 + 1] = -999;
@@ -108,10 +148,11 @@ export class FestivalEffects {
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     const colors = new Float32Array(this.count * 3);
     for (let i = 0; i < this.count; i++) new THREE.Color(GULAL_PALETTE[i % 4]).toArray(colors, i * 3);
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.powderColors = new THREE.BufferAttribute(colors, 3);
+    geometry.setAttribute('color', this.powderColors);
     this.powder = new THREE.Points(
       geometry,
-      new THREE.PointsMaterial({ size: 0.13, vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false }),
+      new THREE.PointsMaterial({ size: 0.14, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false }),
     );
     this.powder.frustumCulled = false;
     this.root.add(this.powder);
@@ -121,7 +162,7 @@ export class FestivalEffects {
     const crystal = new THREE.MeshStandardMaterial({
       color: 0xffe8a3,
       emissive: 0xffb82e,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 0.95,
       roughness: 0.15,
     });
     const mirrorRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 10, 28), brass);
@@ -158,9 +199,9 @@ export class FestivalEffects {
       }
     }
 
-    // Twin colorful Sankranti kites + ribbons + projected reflection shadow
-    this.buildKite(this.kitePrimary, 0x2ec7f6, 0xffd166, 0.56);
-    this.buildKite(this.kiteCompanion, 0xf43f8e, 0xfbbf24, 0.34);
+    // Twin colorful Sankranti kites + ribbons + projected reflection shadow + wind stream
+    this.buildKite(this.kitePrimary, 0x2ec7f6, 0xffd166, 0.58);
+    this.buildKite(this.kiteCompanion, 0xf43f8e, 0xfbbf24, 0.36);
     this.root.add(this.kitePrimary, this.kiteCompanion);
 
     this.shadow = new THREE.Mesh(
@@ -176,7 +217,14 @@ export class FestivalEffects {
     );
     this.shadowGlow.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
     this.shadowGlow.position.y = 0.165;
-    this.root.add(this.shadow, this.shadowGlow);
+
+    this.windStream = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.16, 4.9),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.2, depthWrite: false }),
+    );
+    this.windStream.rotation.x = -Math.PI / 2;
+    this.windStream.position.set(0, 0.162, -0.5);
+    this.root.add(this.shadow, this.shadowGlow, this.windStream);
 
     this.ribbonPrimary = new THREE.Line(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(60), 3)),
@@ -249,6 +297,17 @@ export class FestivalEffects {
       this.stencil.add(ring);
     }
     this.root.add(this.stencil);
+
+    // Next-Move Tile Waypoint Beacon
+    this.beaconRing.position.y = 0.175;
+    this.beaconChevron = new THREE.Mesh(
+      new THREE.ConeGeometry(0.16, 0.34, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.92 }),
+    );
+    this.beaconChevron.rotation.x = Math.PI / 2;
+    this.beaconChevron.position.y = 0.34;
+    this.beaconGroup.add(this.beaconRing, this.beaconChevron);
+    this.root.add(this.beaconGroup);
   }
 
   private buildKite(group: THREE.Group, bodyColor: number, trimColor: number, size: number): void {
@@ -266,7 +325,8 @@ export class FestivalEffects {
     group.add(diamond, inner);
   }
 
-  private burst(x: number, z: number, amount: number): void {
+  private burst(x: number, z: number, amount: number, role?: RoleId): void {
+    const roleIdx = role ? ROLES.indexOf(role) : -1;
     for (let j = 0; j < amount; j++) {
       const i = this.cursor++ % this.count;
       const a = i * 2.39996;
@@ -274,7 +334,11 @@ export class FestivalEffects {
       this.positions.set([x, 0.25, z], i * 3);
       this.velocities.set([Math.cos(a) * speed, 0.5 + (i % 7) * 0.12, Math.sin(a) * speed], i * 3);
       this.life[i] = 1.15;
+      const hex = role === 'holi' || roleIdx < 0 ? GULAL_PALETTE[i % 4] : COLORS[roleIdx];
+      const col = new THREE.Color(hex);
+      this.powderColors.setXYZ(i, col.r, col.g, col.b);
     }
+    this.powderColors.needsUpdate = true;
   }
 
   update(s: SimulationSnapshot, dt: number, reduced: boolean, low: boolean): void {
@@ -292,9 +356,10 @@ export class FestivalEffects {
             const i = GATES.findIndex((p) => p[0] === event.cell[0] && p[1] === event.cell[1]);
             if (i >= 0) this.pulses[i] = 1;
           }
-          if (!reduced && (event.type === 'step' || event.type === 'station_entered') && event.role === 'holi') {
+          if (!reduced && (event.type === 'step' || event.type === 'station_entered')) {
             const p = event.type === 'step' ? event.to : event.cell;
-            this.burst(p[0], p[1], low ? 16 : 40);
+            const amount = event.role === 'holi' ? (low ? 16 : 36) : event.type === 'station_entered' ? 24 : 8;
+            this.burst(p[0], p[1], amount, event.role);
           }
         }
       }
@@ -318,6 +383,19 @@ export class FestivalEffects {
     }
     this.powder.geometry.attributes.position.needsUpdate = true;
 
+    // Next-Move Waypoint Beacon
+    const showBeacon = s.phase === 'playing' || s.phase === 'title';
+    this.beaconGroup.visible = showBeacon;
+    if (showBeacon) {
+      const target = nextMoveTarget(s);
+      this.beaconGroup.position.set(target.x, 0, target.z);
+      const pulse = reduced ? 1 : 1 + Math.sin(t * 5) * 0.1;
+      this.beaconRing.scale.setScalar(pulse);
+      this.beaconChevron.visible = !target.isStation;
+      this.beaconChevron.rotation.y = target.angle;
+      this.beaconChevron.position.y = reduced ? 0.3 : 0.3 + Math.sin(t * 5) * 0.06;
+    }
+
     // Diwali mirror + dual-layer light beam
     this.mirror.visible = this.beamOuter.visible = this.beamCore.visible = this.previews.visible = s.chapter.hasMirror;
     const north = s.sim.mirrorDirection === 'north';
@@ -329,13 +407,14 @@ export class FestivalEffects {
     this.beamOuter.geometry.attributes.position.needsUpdate = true;
     this.beamCore.geometry.attributes.position.needsUpdate = true;
     const lit = s.sim.actors.diwali?.atStation === true;
-    this.beamOuter.material.opacity = lit ? 0.34 : 0.11;
-    this.beamCore.material.opacity = lit ? 0.44 : 0.14;
+    this.beamOuter.material.opacity = lit ? 0.36 : 0.11;
+    this.beamCore.material.opacity = lit ? 0.48 : 0.14;
 
-    // Sankranti kites + wind ribbons + projected shadow
+    // Sankranti kites + wind ribbons + projected shadow + wind stream
     const hasKite = s.chapter.roles.includes('sankranti');
     this.kitePrimary.visible = this.ribbonPrimary.visible = this.shadow.visible = this.shadowGlow.visible = hasKite;
     this.kiteCompanion.visible = this.ribbonCompanion.visible = hasKite && s.chapter.hasKiteLine;
+    this.windStream.visible = hasKite && s.sim.southGateOpen;
 
     this.kitePrimary.position.set(0.36 + Math.sin(t * 1.1) * 0.18, 1.9 + Math.sin(t * 1.7) * 0.1, -2.45);
     this.kitePrimary.rotation.z = Math.sin(t * 1.5) * 0.12;
@@ -366,7 +445,7 @@ export class FestivalEffects {
     this.shadow.scale.set(0.85, longLine ? 2.15 : 1.0, 1);
     this.shadowGlow.position.z = this.shadow.position.z;
     this.shadowGlow.scale.copy(this.shadow.scale);
-    this.shadowGlow.material.opacity = longLine ? 0.34 : 0.12;
+    this.shadowGlow.material.opacity = longLine ? 0.36 : 0.12;
 
     this.flags.forEach((flag, i) => {
       flag.visible = s.chapter.hasKiteLine;
@@ -376,12 +455,12 @@ export class FestivalEffects {
     // Onam water strip + wave crests + Pookalam petals + ripples
     const hasOnam = s.chapter.roles.includes('onam');
     this.water.visible = this.petals.visible = hasOnam;
-    this.water.material.opacity = 0.32 + Math.sin(t * 2.2) * 0.06;
+    this.water.material.opacity = 0.34 + Math.sin(t * 2.2) * 0.06;
     this.waveLines.forEach((crest, i) => {
       crest.visible = hasOnam;
       const offset = (t * 0.4 + i / 6) % 1;
       crest.position.z = 0.35 + offset * 2.55;
-      (crest.material as THREE.MeshBasicMaterial).opacity = Math.sin(offset * Math.PI) * 0.48;
+      (crest.material as THREE.MeshBasicMaterial).opacity = Math.sin(offset * Math.PI) * 0.5;
     });
 
     for (let i = 0; i < 96; i++) {

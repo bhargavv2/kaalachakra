@@ -51,6 +51,7 @@ export class CourtyardScene implements CourtyardRenderer {
   private readonly gateBars: THREE.Group[] = [];
   private readonly quadrants: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial>[] = [];
   private readonly flames: THREE.Mesh[] = [];
+  private readonly firkis: THREE.Group[] = [];
   private readonly ambient = new THREE.HemisphereLight(0xfff1d6, 0x6e3562, 1.9);
   private readonly sun = new THREE.DirectionalLight(0xffe8c8, 1.85);
   private readonly rim = new THREE.DirectionalLight(0xff5ca8, 0.85);
@@ -400,7 +401,7 @@ export class CourtyardScene implements CourtyardRenderer {
       this.scene.add(ring);
 
       if (i === 0) {
-        // Holi: Vibrant gulal powder bowl + tricolor powder mounds
+        // Holi: Vibrant gulal powder bowl + tricolor powder mounds + dual brass pichkari cannons
         const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.15, 0.16, 16), terra);
         bowl.position.set(x, 0.3, z);
         const mound = new THREE.Mesh(
@@ -410,8 +411,20 @@ export class CourtyardScene implements CourtyardRenderer {
         mound.position.set(x, 0.39, z);
         mound.scale.y = 0.5;
         this.scene.add(bowl, mound);
+        for (const sz of [-0.55, 0.55]) {
+          const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 0.52, 10), brass);
+          cannon.position.set(x - 0.55, 0.4, sz);
+          cannon.rotation.z = -0.55;
+          cannon.castShadow = true;
+          const tip = new THREE.Mesh(
+            new THREE.SphereGeometry(0.075, 8, 6),
+            new THREE.MeshBasicMaterial({ color: sz < 0 ? 0xf43f8e : 0x22d3ee }),
+          );
+          tip.position.set(x - 0.38, 0.62, sz);
+          this.scene.add(cannon, tip);
+        }
       } else if (i === 1) {
-        // Diwali: Tiered glowing brass diya lamp
+        // Diwali: Tiered glowing brass diya lamp + flanking Deepstambha lamp towers
         const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.14, 0.18, 16), brass);
         bowl.position.set(x, 0.31, z);
         const flame = new THREE.Mesh(
@@ -421,13 +434,43 @@ export class CourtyardScene implements CourtyardRenderer {
         flame.position.set(x, 0.5, z);
         this.flames.push(flame);
         this.scene.add(bowl, flame);
+        for (const sz of [-0.62, 0.62]) {
+          box(0.16, 0.85, 0.16, x + 0.58, 0.45, sz, brass);
+          for (const tierY of [0.55, 0.92]) {
+            const tierBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.08, 0.06, 12), brass);
+            tierBowl.position.set(x + 0.58, tierY, sz);
+            const tierFlame = new THREE.Mesh(
+              new THREE.ConeGeometry(0.055, 0.14, 8),
+              new THREE.MeshBasicMaterial({ color: 0xffe885 }),
+            );
+            tierFlame.position.set(x + 0.58, tierY + 0.1, sz);
+            this.flames.push(tierFlame);
+            this.scene.add(tierBowl, tierFlame);
+          }
+        }
       } else if (i === 2) {
-        // Sankranti: Brass kite-post arches
+        // Sankranti: Brass kite-post arches + spinning colorful Firki kite-spool towers
         box(0.075, 1.18, 0.075, -0.3, 0.68, z, brass);
         box(0.075, 1.18, 0.075, 0.3, 0.68, z, brass);
         box(0.68, 0.06, 0.06, 0, 1.24, z, tealTrim);
+        for (const [idx, sx] of [-0.68, 0.68].entries()) {
+          box(0.1, 0.62, 0.1, sx, 0.32, z - 0.35, brass);
+          const firki = new THREE.Group();
+          firki.position.set(sx, 0.72, z - 0.35);
+          const drum = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.14, 0.24, 12),
+            new THREE.MeshStandardMaterial({ color: idx === 0 ? 0x2ec7f6 : 0xf43f8e, roughness: 0.45 }),
+          );
+          const flangeTop = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.035, 12), brass);
+          flangeTop.position.y = 0.13;
+          const flangeBot = flangeTop.clone();
+          flangeBot.position.y = -0.13;
+          firki.add(drum, flangeTop, flangeBot);
+          this.firkis.push(firki);
+          this.scene.add(firki);
+        }
       } else {
-        // Onam: Multi-ring Pookalam floral carpet
+        // Onam: Multi-ring Pookalam floral carpet + golden floral torana pillars
         for (let p = 0; p < 10; p++) {
           const petal = new THREE.Mesh(
             new THREE.SphereGeometry(0.13, 8, 6),
@@ -441,6 +484,15 @@ export class CourtyardScene implements CourtyardRenderer {
           petal.scale.set(1, 0.3, 1.6);
           petal.rotation.y = -(p * Math.PI) / 5;
           this.scene.add(petal);
+        }
+        for (const sx of [-0.62, 0.62]) {
+          box(0.12, 0.8, 0.12, sx, 0.42, z + 0.55, brass);
+          const crown = new THREE.Mesh(
+            new THREE.SphereGeometry(0.14, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.25 }),
+          );
+          crown.position.set(sx, 0.88, z + 0.55);
+          this.scene.add(crown);
         }
       }
     });
@@ -625,6 +677,9 @@ export class CourtyardScene implements CourtyardRenderer {
         const pulse = 1 + Math.sin(this.time * 7 + i * 1.7) * 0.14;
         flame.scale.set(pulse, 1 + Math.cos(this.time * 9 + i) * 0.18, pulse);
       });
+      this.firkis.forEach((firki, i) => {
+        firki.rotation.y = this.time * (i === 0 ? 2.2 : -2.2);
+      });
     }
 
     this.effects.update(s, dt, reduced, this.options.lowQuality);
@@ -647,8 +702,8 @@ export class CourtyardScene implements CourtyardRenderer {
     for (const actor of s.sim.actorList) {
       const group = this.actors.get(actor.role)!;
       group.visible = true;
-      const [x, z] = this.motion.position(actor, s);
-      group.position.set(x, 0, z);
+      const [x, z, hop] = this.motion.position(actor, s);
+      group.position.set(x, hop, z);
       group.children.forEach((child) => {
         const m = (child as THREE.Mesh).material;
         if (m instanceof THREE.MeshStandardMaterial) {
