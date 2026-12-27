@@ -52,10 +52,12 @@ export function createHoliRuntime(rng: RngStream, duration: number, trial = fals
 
 function spawnTarget(rt: HoliRuntime, overrideX?: number, overrideLane?: number): void {
   const progress = Math.min(1, rt.elapsed / rt.duration);
+  const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
   const roll = rt.rng.next();
-  const decoyChance = rt.trial ? 0 : 0.12 + progress * 0.14;
+  const decoyChance = rt.trial ? 0 : 0.1 + progress * 0.12;
+  const goldenChance = rush ? 0.26 : 0.15;
   const kind: HoliTarget['kind'] =
-    roll < 0.14 ? 'golden' : roll < 0.14 + decoyChance ? 'decoy' : 'color';
+    roll < goldenChance ? 'golden' : roll < goldenChance + decoyChance ? 'decoy' : 'color';
 
   const laneIdx = overrideLane ?? rt.rng.int(0, LANE_ZS.length - 1);
   const z = LANE_ZS[laneIdx];
@@ -94,8 +96,9 @@ export function stepHoli(rt: HoliRuntime, dt: number): GameEvent[] {
   const progress = Math.min(1, rt.elapsed / rt.duration);
 
   rt.spawnTimer -= simDt;
-  const interval = Math.max(0.42, 0.95 - progress * 0.48);
-  if (rt.spawnTimer <= 0 && rt.world.targets.length < 9) {
+  const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
+  const interval = rush ? 0.36 : Math.max(0.42, 0.88 - progress * 0.44);
+  if (rt.spawnTimer <= 0 && rt.world.targets.length < (rush ? 12 : 9)) {
     spawnTarget(rt);
     rt.spawnTimer = interval;
   }
@@ -165,7 +168,7 @@ export function throwHoliAt(rt: HoliRuntime, worldX: number, worldZ: number): Ga
     return events;
   }
 
-  const remaining = rt.world.targets.filter((t) => t.id !== hitTarget!.id);
+  let remaining = rt.world.targets.filter((t) => t.id !== hitTarget!.id);
   if (hitTarget.kind === 'decoy') {
     rt.combo = 0;
     rt.score = Math.max(0, rt.score - 75);
@@ -180,11 +183,32 @@ export function throwHoliAt(rt: HoliRuntime, worldX: number, worldZ: number): Ga
     return events;
   }
 
-  rt.combo += 1;
+  const golden = hitTarget.kind === 'golden';
+  let splashChainCount = 0;
+  // Rainbow Golden orbs trigger an addictive chain splash popping up to 2 nearby color balloons!
+  if (golden && !rt.trial) {
+    const chainIds = new Set<number>();
+    for (const candidate of remaining) {
+      if (candidate.kind !== 'decoy' && chainIds.size < 2 && Math.hypot(candidate.x - hitTarget.x, candidate.z - hitTarget.z) <= 3.2) {
+        chainIds.add(candidate.id);
+        splashChainCount += 1;
+        events.push({
+          type: 'holi_hit',
+          x: candidate.x,
+          y: candidate.y,
+          z: candidate.z,
+          golden: false,
+          combo: rt.combo + splashChainCount,
+        });
+      }
+    }
+    remaining = remaining.filter((t) => !chainIds.has(t.id));
+  }
+
+  rt.combo += 1 + splashChainCount;
   rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
   const mult = Math.min(5, 1 + Math.floor((rt.combo - 1) / 2));
-  const golden = hitTarget.kind === 'golden';
-  const gained = (golden ? 220 : 100) * mult;
+  const gained = ((golden ? 220 : 100) + splashChainCount * 110) * mult;
   rt.score += gained;
 
   events.push({
@@ -200,10 +224,10 @@ export function throwHoliAt(rt: HoliRuntime, worldX: number, worldZ: number): Ga
     ...rt.world,
     targets: remaining,
     projectiles: [...rt.world.projectiles, proj],
-    slowMoTimer: golden ? 0.5 : rt.world.slowMoTimer,
-    hits: rt.world.hits + 1,
+    slowMoTimer: golden ? 0.55 : rt.world.slowMoTimer,
+    hits: rt.world.hits + 1 + splashChainCount,
     lastCallout: golden
-      ? `RAINBOW BURST! +${gained} (${mult}× Combo)`
+      ? `RAINBOW SPLASH! +${gained} (${mult}× Combo)`
       : `+${gained} · ${rt.combo} Streak (${mult}×)`,
   };
 

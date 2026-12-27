@@ -33,6 +33,8 @@ test.describe('KAALACHAKRA — Festival City Arcade', () => {
 
     await page.click('[data-action="skip-trial"]');
     await expect(page.locator('[data-stat="timer"]')).not.toHaveText('Practice');
+    const timerVal = parseFloat((await page.locator('[data-stat="timer"]').textContent()) ?? '99');
+    expect(timerVal).toBeLessThanOrEqual(30);
 
     const canvasBox = await page.locator('.canvas-stage').boundingBox();
     expect(canvasBox).toBeTruthy();

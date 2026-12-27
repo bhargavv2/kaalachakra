@@ -123,15 +123,19 @@ export function stepSankranti(
   const forwardSpeed = boostTimer > 0 ? 1.45 : 1.0;
 
   rt.spawnTimer -= dt;
-  if (rt.spawnTimer <= 0 && rt.world.entities.length < 14) {
+  const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
+  if (rt.spawnTimer <= 0 && rt.world.entities.length < (rush ? 18 : 14)) {
     spawnSkyEntity(rt);
-    rt.spawnTimer = Math.max(0.32, 0.72 - progress * 0.3);
+    if (rush && rt.rng.next() < 0.45) {
+      spawnSkyEntity(rt, -11.9);
+    }
+    rt.spawnTimer = rush ? 0.28 : Math.max(0.32, 0.7 - progress * 0.3);
   }
 
   let starsCollected = rt.world.starsCollected;
   let kitesCut = rt.world.kitesCut;
   let lastCallout = rt.world.lastCallout;
-  const magnetRadius = boostTimer > 0 ? 1.75 : 0.92;
+  const magnetRadius = boostTimer > 0 ? 2.15 : 0.98;
 
   const nextEntities: SkyEntity[] = [];
   for (const e of rt.world.entities) {
@@ -205,10 +209,12 @@ export function stepSankranti(
       (e.kind === 'rival' || e.kind === 'crow') &&
       ez > 2.35 &&
       ez < 3.1 &&
-      dist2d < 1.25
+      dist2d < 1.32
     ) {
-      rt.score += 45;
-      lastCallout = 'Near Miss! +45';
+      rt.combo += 1;
+      rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
+      rt.score += 65;
+      lastCallout = 'ADRENALINE NEAR MISS! +65';
       nextEntities.push({ ...e, x: ex, z: ez, vx, nearMissed: true });
       continue;
     }

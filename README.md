@@ -85,7 +85,8 @@ kaalachakra/
 1. **Enter Your Name on the Login Page**: Type your name and click **Enter Four Festival Games** (`Change Name` lets another family member sign in anytime).
 2. **Solo Quick Play or Local Multiplayer (2–4 Players)**:
    - Click **Play `<Festival>`** on any 3D board for instant solo play, OR click **👥 Multiplayer (2–4)** in the lobby header to pick 2–4 players and race turn-by-turn on the exact same seeded track up to the **Multiplayer Winner Podium**.
-3. **4-Step Guided Warm-up Practice**: Every match opens with a bright gold-bordered Practice Trial banner showing the exact control on both laptop and phone before starting the live countdown timer (`Skip Practice` is always available).
+3. **4-Step Guided Warm-up Practice**: Every match opens with a bright gold-bordered Practice Trial banner showing the exact control on both laptop and phone before starting the live **30-second high-intensity countdown** (`Skip Practice` is always available).
+4. **Addictive 2× Fever Rush & Live Record Chasing**: Reach a `4×` combo streak—or hit the **final 8 seconds** of any round—to ignite **🔥 2× FEVER**, doubling all points alongside ascending musical chimes, 3D chain splashes/jackpots, subtle impact shake, floating `+pts` popups, and a live **Best Score** tracker.
 
 | Festival Game | Guided Warm-up & Gameplay | Controls |
 |---|---|---|

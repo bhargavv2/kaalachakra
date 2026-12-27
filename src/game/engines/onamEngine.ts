@@ -114,15 +114,16 @@ export function stepOnam(rt: OnamRuntime, dt: number): GameEvent[] {
   const targetX = ONAM_LANES[rt.world.targetLane];
   const playerX = rt.world.playerX + (targetX - rt.world.playerX) * Math.min(1, dt * 15);
   const playerSpeed =
-    stunTimer > 0 ? 8.8 : boostTimer > 0 ? 20.5 : 14.2 + Math.min(2.2, rt.combo * 0.25);
+    stunTimer > 0 ? 8.8 : boostTimer > 0 ? 21.5 : 14.4 + Math.min(3.5, rt.combo * 0.35);
 
   const distance = rt.world.distance + playerSpeed * dt;
-  const rowPhase = rt.world.rowPhase + dt * (boostTimer > 0 ? 11.5 : 7.5);
+  const rowPhase = rt.world.rowPhase + dt * (boostTimer > 0 ? 12.2 : 7.8);
 
   rt.spawnTimer -= dt;
-  if (rt.spawnTimer <= 0 && rt.world.items.length < 14) {
+  const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
+  if (rt.spawnTimer <= 0 && rt.world.items.length < (rush ? 18 : 14)) {
     spawnRiverItem(rt);
-    rt.spawnTimer = Math.max(0.35, 0.72 - progress * 0.26);
+    rt.spawnTimer = rush ? 0.3 : Math.max(0.34, 0.7 - progress * 0.28);
   }
 
   let flowersCollected = rt.world.flowersCollected;

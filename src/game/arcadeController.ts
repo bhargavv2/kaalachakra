@@ -54,6 +54,9 @@ export class ArcadeController {
   private onam: OnamRuntime | null = null;
 
   private elapsed = 0;
+  private feverBonus = 0;
+  private lastRawScore = 0;
+  private lastTickSecond = -1;
   private lastResult: RoundResult | null = null;
   private latestEvents: GameEvent[] = [];
 
@@ -91,6 +94,9 @@ export class ArcadeController {
       combo: this.currentCombo(),
       maxCombo: this.currentMaxCombo(),
       shields: this.currentShields(),
+      feverActive: this.isFeverActive(),
+      scoreMultiplier: this.isFeverActive() ? 2 : 1,
+      bestToBeat: this.save.bestScores[this.activeGame] ?? 0,
       multiplayerPlayers: this.multiplayerPlayers.slice(),
       multiplayerTurnIndex: this.multiplayerTurnIndex,
       multiplayerStandings: this.multiplayerStandings.slice(),
@@ -310,11 +316,15 @@ export class ArcadeController {
     } else if (this.activeGame === 'diwali' && this.diwali) {
       events = tapDiwaliAt(this.diwali, worldX, worldZ);
     }
-    if (events.length > 0) {
-      this.latestEvents = events;
-      this.sound.handleEvents(events);
-      this.evaluateTrialEvents(events);
+    const rawScore = this.rawEngineScore();
+    if (this.phase === 'playing' && rawScore > this.lastRawScore && this.isFeverActive()) {
+      this.feverBonus += rawScore - this.lastRawScore;
     }
+    this.lastRawScore = rawScore;
+
+    this.latestEvents = events;
+    this.sound.handleEvents(events);
+    this.evaluateTrialEvents(events);
     this.emit();
   }
 
@@ -385,6 +395,9 @@ export class ArcadeController {
     this.activeGame = gameId;
     this.trialStep = 0;
     this.elapsed = 0;
+    this.feverBonus = 0;
+    this.lastRawScore = 0;
+    this.lastTickSecond = -1;
     this.accumulator = 0;
     this.lastResult = null;
     this.latestEvents = [];
@@ -409,6 +422,9 @@ export class ArcadeController {
     this.activeGame = gameId;
     this.trialStep = TRIAL_STEPS_REQUIRED;
     this.elapsed = 0;
+    this.feverBonus = 0;
+    this.lastRawScore = 0;
+    this.lastTickSecond = -1;
     this.accumulator = 0;
     this.lastResult = null;
     this.latestEvents = [];
@@ -473,6 +489,7 @@ export class ArcadeController {
       this.sound.handleEvents(events);
       this.evaluateTrialEvents(events);
     }
+    this.syncFeverAndCountdown();
 
     if (this.phase === 'playing') {
       const outOfTime = this.elapsed >= this.roundDuration;
@@ -552,11 +569,37 @@ export class ArcadeController {
     this.phase = 'round_over';
   }
 
-  private currentScore(): number {
+  private rawEngineScore(): number {
     if (this.activeGame === 'holi') return this.holi?.score ?? 0;
     if (this.activeGame === 'diwali') return this.diwali?.score ?? 0;
     if (this.activeGame === 'sankranti') return this.sankranti?.score ?? 0;
     return this.onam?.score ?? 0;
+  }
+
+  private currentScore(): number {
+    return this.rawEngineScore() + this.feverBonus;
+  }
+
+  private isFeverActive(): boolean {
+    if (this.phase !== 'playing') return false;
+    const timeLeft = Math.max(0, this.roundDuration - this.elapsed);
+    return timeLeft <= 8.0 || this.currentCombo() >= 4;
+  }
+
+  private syncFeverAndCountdown(): void {
+    const rawScore = this.rawEngineScore();
+    if (this.phase === 'playing' && rawScore > this.lastRawScore && this.isFeverActive()) {
+      this.feverBonus += rawScore - this.lastRawScore;
+    }
+    this.lastRawScore = rawScore;
+
+    if (this.phase === 'playing') {
+      const secs = Math.ceil(Math.max(0, this.roundDuration - this.elapsed));
+      if (secs >= 1 && secs <= 5 && secs !== this.lastTickSecond) {
+        this.lastTickSecond = secs;
+        this.sound.playTick(secs <= 3);
+      }
+    }
   }
 
   private currentCombo(): number {

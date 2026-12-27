@@ -30,7 +30,13 @@ describe('KAALACHAKRA — Four Festival Engines & Controller', () => {
 
     ctrl.skipTrial();
     expect(ctrl.getSnapshot().phase).toBe('playing');
-    expect(ctrl.getSnapshot().duration).toBe(ROUND_DURATION_SECONDS);
+    expect(ctrl.getSnapshot().duration).toBe(30);
+    expect(ROUND_DURATION_SECONDS).toBe(30);
+
+    // Advance into the final 8s Utsav Fever Rush window (2x score multiplier)
+    for (let i = 0; i < 230; i++) ctrl.advanceTime(0.1);
+    expect(ctrl.getSnapshot().feverActive).toBe(true);
+    expect(ctrl.getSnapshot().scoreMultiplier).toBe(2);
   });
 
   it('Holi: throwing balloons hits moving targets and builds combo', () => {

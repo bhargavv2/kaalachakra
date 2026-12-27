@@ -164,7 +164,7 @@ export function tapDiwaliAt(rt: DiwaliRuntime, worldX: number, worldZ: number): 
   const isChain = target.golden;
   if (isChain) {
     for (const neighbor of diyas) {
-      if (!neighbor.lit && Math.hypot(neighbor.x - target.x, neighbor.z - target.z) <= 2.35) {
+      if (!neighbor.lit && Math.hypot(neighbor.x - target.x, neighbor.z - target.z) <= 2.75) {
         neighbor.lit = true;
         neighbor.flameLife = rt.rng.range(4.5, 7.5);
         neighbor.golden = false;
@@ -175,23 +175,28 @@ export function tapDiwaliAt(rt: DiwaliRuntime, worldX: number, worldZ: number): 
   }
   target.golden = false;
 
+  const litCount = diyas.filter((d) => d.lit).length;
+  const fullPalaceBonus = !rt.trial && litCount === diyas.length ? 300 : 0;
+
   rt.combo += ignitedNow;
   rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
   const mult = Math.min(4, 1 + Math.floor(rt.combo / 4));
-  const gained = (isChain ? 200 : 80) * ignitedNow + (mult - 1) * 20;
+  const gained = (isChain ? 200 : 80) * ignitedNow + (mult - 1) * 20 + fullPalaceBonus;
   rt.score += gained;
 
-  events.push({ type: 'diya_lit', x: target.x, y: target.y, z: target.z, chain: isChain });
+  events.push({ type: 'diya_lit', x: target.x, y: target.y, z: target.z, chain: isChain || fullPalaceBonus > 0 });
 
-  const litCount = diyas.filter((d) => d.lit).length;
   rt.world = {
     ...rt.world,
     diyas,
     litCount,
     totalIgnited: rt.world.totalIgnited + ignitedNow,
-    lastCallout: isChain
-      ? `GOLDEN CHAIN WAVE! +${gained} (${ignitedNow} lit)`
-      : `Diya Lit! +${gained} (${litCount}/12 Bright)`,
+    lastCallout:
+      fullPalaceBonus > 0
+        ? `ALL 12 LIT! MAHA JACKPOT +${gained}!`
+        : isChain
+          ? `GOLDEN CHAIN WAVE! +${gained} (${ignitedNow} lit)`
+          : `Diya Lit! +${gained} (${litCount}/12 Bright)`,
   };
 
   return events;

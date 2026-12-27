@@ -315,7 +315,50 @@ svg { width: 22px; height: 22px; flex-shrink: 0; }
 }
 .hud-pill.gold { background: rgba(255, 202, 107, 0.22); border-color: rgba(255, 212, 121, 0.65); }
 .hud-pill strong { color: var(--gold); }
+.fever-pill {
+  background: linear-gradient(135deg, #f97316, #ec4899);
+  border-color: #ffd479;
+  color: #ffffff;
+  font-weight: 800;
+  animation: pulseFever 0.7s ease-in-out infinite alternate;
+}
+.best-pill.is-record {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #34d399;
+  color: #a7f3d0;
+  font-weight: 700;
+}
 .arcade-timer { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; }
+.arcade-timer.is-urgent { color: #ffdf6b; transform: scale(1.1); animation: pulseFever 0.55s ease-in-out infinite alternate; }
+.float-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  overflow: hidden;
+}
+.score-float {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffe484;
+  text-shadow: 0 3px 12px rgba(0, 0, 0, 0.75);
+  animation: floatPop 0.85s ease-out forwards;
+}
+.record-badge { color: #047857 !important; font-weight: 800; background: #d1fae5; padding: 6px 12px; border-radius: 999px; display: inline-block; }
+.close-call { color: #b45309 !important; font-weight: 600; background: #fef3c7; padding: 6px 12px; border-radius: 12px; }
+@keyframes pulseFever {
+  from { transform: scale(1); box-shadow: 0 0 8px rgba(255, 212, 121, 0.35); }
+  to { transform: scale(1.06); box-shadow: 0 0 18px rgba(255, 212, 121, 0.75); }
+}
+@keyframes floatPop {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+  20% { opacity: 1; transform: translate(-50%, -6px) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -46px) scale(1); }
+}
 
 .trial-banner {
   position: fixed;

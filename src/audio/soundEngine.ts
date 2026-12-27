@@ -63,34 +63,46 @@ export class SoundEngine {
     }
   }
 
+  private static readonly PENTATONIC_SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5] as const;
+
   public handleEvents(events: readonly GameEvent[]): void {
     for (const ev of events) {
       switch (ev.type) {
-        case 'holi_hit':
-          this.playChime(ev.golden ? 659.25 : 440 + Math.min(8, ev.combo) * 32, ev.golden ? 0.25 : 0.14);
+        case 'holi_hit': {
+          const note =
+            SoundEngine.PENTATONIC_SCALE[
+              Math.min(SoundEngine.PENTATONIC_SCALE.length - 1, Math.max(0, ev.combo - 1))
+            ];
+          this.playChime(ev.golden ? 1046.5 : note, ev.golden ? 0.25 : 0.14);
+          if (ev.golden) this.playChime(1318.5, 0.22, 0.05);
           break;
+        }
         case 'holi_decoy':
         case 'hit_hazard':
           this.playThud();
           break;
         case 'diya_lit':
-          this.playChime(ev.chain ? 587.33 : 523.25, ev.chain ? 0.24 : 0.15);
-          if (ev.chain) this.playChime(783.99, 0.22, 0.05);
+          this.playChime(ev.chain ? 659.25 : 523.25, ev.chain ? 0.24 : 0.15);
+          if (ev.chain) {
+            this.playChime(783.99, 0.22, 0.05);
+            this.playChime(1046.5, 0.24, 0.1);
+          }
           break;
         case 'kite_star':
-          this.playChime(ev.power ? 698.46 : 587.33, ev.power ? 0.26 : 0.14);
+          this.playChime(ev.power ? 880 : 659.25, ev.power ? 0.26 : 0.14);
+          if (ev.power) this.playChime(1174.66, 0.22, 0.06);
           break;
         case 'kite_cut':
           this.playChime(659.25, 0.18);
-          this.playChime(880, 0.2, 0.06);
+          this.playChime(987.77, 0.22, 0.06);
           break;
         case 'boat_pickup':
-          this.playChime(ev.boost ? 659.25 : 493.88, ev.boost ? 0.24 : 0.13);
+          this.playChime(ev.boost ? 783.99 : 587.33, ev.boost ? 0.24 : 0.13);
           break;
         case 'overtake':
           this.playChime(523.25, 0.16);
           this.playChime(659.25, 0.18, 0.07);
-          this.playChime(783.99, 0.22, 0.14);
+          this.playChime(1046.5, 0.24, 0.14);
           break;
         case 'round_complete':
           this.playFanfare();
@@ -99,6 +111,10 @@ export class SoundEngine {
           break;
       }
     }
+  }
+
+  public playTick(urgent = false): void {
+    this.playChime(urgent ? 987.77 : 740, 0.07, 0);
   }
 
   public playChime(freq: number, duration = 0.16, delay = 0): void {

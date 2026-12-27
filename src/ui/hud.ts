@@ -29,6 +29,7 @@ export class ArcadeHUD {
   private shareOpen = false;
   private copyNotice = '';
   private lowQuality = false;
+  private lastKnownScore = 0;
   private renderKey = '';
   private unsubscribe: () => void;
   private abort = new AbortController();
@@ -241,6 +242,8 @@ export class ArcadeHUD {
           </div>
           <p class="live-callout" role="status" aria-live="polite"></p>
           <div class="arcade-stats">
+            <span class="hud-pill fever-pill" data-stat="fever" hidden>🔥 2× FEVER</span>
+            <span class="hud-pill best-pill" data-stat="target" hidden></span>
             <span class="hud-pill gold">Score <strong data-stat="score">0</strong></span>
             <span class="hud-pill" data-stat-extra-box>Combo <strong data-stat="extra">0×</strong></span>
             <span class="arcade-timer" data-stat="timer">${isTrial ? 'Practice' : `${s.duration.toFixed(1)}s`}</span>
@@ -249,6 +252,7 @@ export class ArcadeHUD {
             ${button('lobby', 'Games')}
           </div>
         </header>
+        <div class="float-layer" aria-hidden="true"></div>
         ${trialBanner}
         ${steerPad}
       </div>
@@ -316,6 +320,13 @@ export class ArcadeHUD {
       const stars = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
       const isMp = s.mode === 'multiplayer';
       const hasNextTurn = isMp && s.multiplayerTurnIndex + 1 < s.multiplayerPlayers.length;
+      const gap = s.bestToBeat > 0 ? s.bestToBeat - r.score : 0;
+      const chaseMsg =
+        r.score >= s.bestToBeat && r.score > 0
+          ? '<p class="record-badge">👑 NEW PERSONAL BEST!</p>'
+          : gap > 0 && gap <= 350
+            ? `<p class="close-call">🔥 Only <strong>${gap} pts</strong> shy of your Best (${s.bestToBeat}) — Play Again!</p>`
+            : '';
 
       return `
         <div class="overlay">
@@ -323,6 +334,7 @@ export class ArcadeHUD {
             <p class="eyebrow">${cat.name} · Round Complete</p>
             <h2 id="modal-h">${escapeHtml(r.playerName)}: ${r.score} pts</h2>
             <div class="big-stars">${stars}</div>
+            ${chaseMsg}
             <p>${escapeHtml(r.detailLabel)}</p>
             <div class="modal-btns">
               ${
@@ -404,6 +416,7 @@ export class ArcadeHUD {
 
     if (key !== this.renderKey) {
       this.renderKey = key;
+      this.lastKnownScore = s.score;
       this.releaseSteer();
       if (s.phase === 'login') {
         this.element.innerHTML = this.renderLogin();
@@ -420,8 +433,38 @@ export class ArcadeHUD {
     if (s.phase === 'trial' || s.phase === 'playing' || s.phase === 'paused' || s.phase === 'round_over') {
       const scoreEl = this.element.querySelector('[data-stat="score"]');
       if (scoreEl) scoreEl.textContent = String(s.score);
+
       const timerEl = this.element.querySelector('[data-stat="timer"]');
-      if (timerEl) timerEl.textContent = s.phase === 'trial' ? 'Practice' : `${s.timeLeft.toFixed(1)}s`;
+      if (timerEl) {
+        timerEl.textContent = s.phase === 'trial' ? 'Practice' : `${s.timeLeft.toFixed(1)}s`;
+        timerEl.classList.toggle('is-urgent', s.phase === 'playing' && s.timeLeft <= 8.0);
+      }
+
+      const feverEl = this.element.querySelector<HTMLElement>('[data-stat="fever"]');
+      if (feverEl) {
+        feverEl.hidden = !s.feverActive;
+      }
+
+      const targetEl = this.element.querySelector<HTMLElement>('[data-stat="target"]');
+      if (targetEl) {
+        if (s.phase === 'playing' && s.bestToBeat > 0) {
+          targetEl.hidden = false;
+          if (s.score > s.bestToBeat) {
+            targetEl.textContent = '👑 NEW BEST!';
+            targetEl.classList.add('is-record');
+          } else {
+            targetEl.textContent = `Best: ${s.bestToBeat}`;
+            targetEl.classList.remove('is-record');
+          }
+        } else {
+          targetEl.hidden = true;
+        }
+      }
+
+      if (s.phase === 'playing' && s.score > this.lastKnownScore) {
+        this.spawnFloatPopup(`+${s.score - this.lastKnownScore}${s.feverActive ? ' 🔥 2×!' : ''}`);
+      }
+      this.lastKnownScore = s.score;
       const calloutEl = this.element.querySelector('.live-callout');
       const callout =
         s.holi?.lastCallout ??
@@ -631,6 +674,21 @@ export class ArcadeHUD {
     const dir = btn.dataset.steer as 'L' | 'R' | 'U' | 'D';
     this.controller.pressButtonSteer(dir, true);
   };
+
+  private spawnFloatPopup(text: string): void {
+    if (this.snapshot.save.reducedMotion) return;
+    const layer = this.element.querySelector('.float-layer');
+    if (!layer) return;
+    if (layer.childElementCount >= 5) {
+      layer.firstElementChild?.remove();
+    }
+    const pop = document.createElement('span');
+    pop.className = 'score-float';
+    pop.textContent = text;
+    pop.style.left = `${44 + Math.random() * 12}%`;
+    layer.append(pop);
+    window.setTimeout(() => pop.remove(), 860);
+  }
 
   private releaseSteer = (): void => {
     if (!this.heldSteerBtn) return;

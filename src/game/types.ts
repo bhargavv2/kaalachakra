@@ -16,7 +16,7 @@ export const GAME_IDS: readonly GameId[] = ['holi', 'diwali', 'sankranti', 'onam
 // 120 Hz fixed physics step for smooth high-refresh-rate desktop & mobile play
 export const FIXED_DT = 1 / 120;
 export const MAX_FRAME_DT = 0.1;
-export const ROUND_DURATION_SECONDS = 45;
+export const ROUND_DURATION_SECONDS = 30;
 export const TRIAL_STEPS_REQUIRED = 4;
 
 export interface GameCatalogEntry {
@@ -236,6 +236,9 @@ export interface ArcadeSnapshot {
   readonly combo: number;
   readonly maxCombo: number;
   readonly shields: number;
+  readonly feverActive: boolean;
+  readonly scoreMultiplier: number;
+  readonly bestToBeat: number;
   readonly multiplayerPlayers: readonly string[];
   readonly multiplayerTurnIndex: number;
   readonly multiplayerStandings: readonly MultiplayerStanding[];
@@ -279,7 +282,7 @@ export function createSeededRng(seed: string | number): RngStream {
 }
 
 export function computeArcadeStars(score: number): 1 | 2 | 3 {
-  if (score >= 1500) return 3;
-  if (score >= 700) return 2;
+  if (score >= 1200) return 3;
+  if (score >= 550) return 2;
   return 1;
 }

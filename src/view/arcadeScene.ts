@@ -209,6 +209,7 @@ export class ArcadeScene3D implements ArcadeRenderer {
 
   private options: ViewQualityOptions;
   private time = 0;
+  private shakeTimer = 0;
   private disposed = false;
 
   constructor(
@@ -641,21 +642,30 @@ export class ArcadeScene3D implements ArcadeRenderer {
       root.visible = showWorld && id === s.activeGame;
     }
 
-    // Handle visual event particle bursts
+    // Handle visual event particle bursts + juicy micro camera shake on special hits
     for (const ev of s.events) {
       if (reduced) break;
       if (ev.type === 'holi_hit') {
-        this.burst(ev.x, ev.y, ev.z, ev.golden ? 48 : 26, ev.golden ? 0xffe885 : GULAL_COLORS[ev.combo % 4]);
+        this.burst(ev.x, ev.y, ev.z, ev.golden ? 54 : 28, ev.golden ? 0xffe885 : GULAL_COLORS[ev.combo % 4]);
+        if (ev.golden) this.shakeTimer = 0.22;
       } else if (ev.type === 'holi_decoy' || ev.type === 'hit_hazard') {
-        this.burst(ev.x, ev.y, ev.z, 20, 0x64748b);
+        this.burst(ev.x, ev.y, ev.z, 24, 0x64748b);
+        this.shakeTimer = 0.24;
       } else if (ev.type === 'diya_lit') {
-        this.burst(ev.x, ev.y + 0.3, ev.z, ev.chain ? 32 : 16, 0xffc457);
+        this.burst(ev.x, ev.y + 0.3, ev.z, ev.chain ? 38 : 18, 0xffc457);
+        if (ev.chain) this.shakeTimer = 0.18;
       } else if (ev.type === 'kite_star') {
-        this.burst(ev.x, ev.y, 2.1, 22, ev.power ? 0x38bdf8 : 0xffdf6b);
+        this.burst(ev.x, ev.y, 2.1, 24, ev.power ? 0x38bdf8 : 0xffdf6b);
+        if (ev.power) this.shakeTimer = 0.18;
       } else if (ev.type === 'kite_cut') {
-        this.burst(ev.x, ev.y, 2.1, 36, 0xf43f8e);
+        this.burst(ev.x, ev.y, 2.1, 40, 0xf43f8e);
+        this.shakeTimer = 0.22;
       } else if (ev.type === 'boat_pickup') {
-        this.burst(ev.x, 0.25, 2.0, 20, ev.boost ? 0x38bdf8 : 0xf43f8e);
+        this.burst(ev.x, 0.25, 2.0, 22, ev.boost ? 0x38bdf8 : 0xf43f8e);
+        if (ev.boost) this.shakeTimer = 0.16;
+      } else if (ev.type === 'overtake') {
+        this.burst(0, 0.9, 1.5, 42, 0xffd54f);
+        this.shakeTimer = 0.2;
       }
     }
 
@@ -688,6 +698,13 @@ export class ArcadeScene3D implements ArcadeRenderer {
       else if (s.activeGame === 'diwali' && s.diwali) this.syncDiwali(s.diwali, t, reduced);
       else if (s.activeGame === 'sankranti' && s.sankranti) this.syncSankranti(s.sankranti, t, reduced);
       else if (s.activeGame === 'onam' && s.onam) this.syncOnam(s.onam, t, reduced);
+
+      if (!reduced && this.shakeTimer > 0) {
+        this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+        const amp = this.shakeTimer * 0.55;
+        this.camera.position.x += Math.sin(t * 68) * amp;
+        this.camera.position.y += Math.cos(t * 82) * amp * 0.6;
+      }
     }
 
     this.renderer.render(this.scene, this.camera);
