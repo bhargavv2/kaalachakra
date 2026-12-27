@@ -63,7 +63,7 @@ export class FestivalEffects {
 
   constructor() {
     this.positions.fill(0);
-    for (let i = 0; i < this.count; i++) this.positions[i * 3 + 1] = -10;
+    for (let i = 0; i < this.count; i++) this.positions[i * 3 + 1] = -999;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     const colors = new Float32Array(this.count * 3);
@@ -143,7 +143,7 @@ export class FestivalEffects {
     this.pulses.forEach((v, i) => { this.pulses[i] = Math.max(0, v - dt * 2); });
     for (let i = 0; i < this.count; i++) {
       this.life[i] -= dt;
-      if (this.life[i] <= 0 || reduced) this.positions[i * 3 + 1] = -10;
+      if (this.life[i] <= 0 || reduced) this.positions[i * 3 + 1] = -999;
       else for (let k = 0; k < 3; k++) this.positions[i * 3 + k] += this.velocities[i * 3 + k] * dt;
     }
     this.powder.geometry.attributes.position.needsUpdate = true;

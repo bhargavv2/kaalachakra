@@ -1,0 +1,139 @@
+import { test, expect, type Page } from '@playwright/test';
+
+async function waitForText(page: Page, text: string, timeout = 12000): Promise<void> {
+  await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout });
+}
+
+async function moveSteps(page: Page, key: string, count: number): Promise<void> {
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(190);
+  }
+}
+
+test.describe('KAALACHAKRA full campaign and resilience', () => {
+  test('completes Chapters I, II, and III using keyboard and reaches finale', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/');
+
+    // Capture pristine landing view, then enable reduced motion for crisp deterministic rewind transitions
+    await page.screenshot({ path: 'docs/opening.png' });
+    await page.getByRole('button', { name: 'Reduced Motion' }).click();
+
+    await page.getByRole('button', { name: 'Begin', exact: true }).click();
+    await waitForText(page, 'You • Holi');
+
+    // Chapter I: Holi -> L x 3, Seal; Diwali -> wait ~1s, R x 3, win
+    await moveSteps(page, 'ArrowLeft', 3);
+    await expect(page.getByText('Leave your colour here. Press Space.')).toBeVisible();
+    await page.keyboard.press('Space');
+
+    await waitForText(page, 'You • Diwali');
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: 'docs/echoes.png' });
+    await moveSteps(page, 'ArrowRight', 3);
+
+    await expect(page.getByRole('button', { name: 'Next Chapter' })).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Next Chapter' }).click();
+
+    // Chapter II: Holi, Diwali (+ mirror E), Sankranti
+    await waitForText(page, 'You • Holi');
+    await moveSteps(page, 'ArrowLeft', 3);
+    await page.keyboard.press('Space');
+
+    await waitForText(page, 'You • Diwali');
+    await page.waitForTimeout(700);
+    await moveSteps(page, 'ArrowRight', 3);
+    await expect(page.getByText('Rotate the brass mirror north (E) before sealing.')).toBeVisible();
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(220);
+    await page.keyboard.press('Space');
+
+    await waitForText(page, 'You • Sankranti');
+    await page.waitForTimeout(1400);
+    await moveSteps(page, 'ArrowUp', 3);
+
+    await expect(page.getByRole('button', { name: 'Next Chapter' })).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Next Chapter' }).click();
+
+    // Chapter III: Holi, Diwali (+E), Sankranti (+E), Onam
+    await waitForText(page, 'You • Holi');
+    await moveSteps(page, 'ArrowLeft', 3);
+    await page.keyboard.press('Space');
+
+    await waitForText(page, 'You • Diwali');
+    await page.waitForTimeout(700);
+    await moveSteps(page, 'ArrowRight', 3);
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(220);
+    await page.keyboard.press('Space');
+
+    await waitForText(page, 'You • Sankranti');
+    await page.waitForTimeout(1400);
+    await moveSteps(page, 'ArrowUp', 3);
+    await expect(page.getByText('Extend the kite line (E) to reach the south reflection.')).toBeVisible();
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(220);
+    await page.keyboard.press('Space');
+
+    await waitForText(page, 'You • Onam');
+    await page.waitForTimeout(2100);
+    await moveSteps(page, 'ArrowDown', 3);
+    await page.screenshot({ path: 'docs/chapter-three.png' });
+
+    await expect(page.getByRole('heading', { name: 'Every season, together' })).toBeVisible({ timeout: 10000 });
+    await page.screenshot({ path: 'docs/finale.png' });
+    await expect(page.getByRole('button', { name: 'Chapter Select' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play Again' })).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test('layout stays clear of board on mobile 360x800 and handles corrupted storage', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    await page.addInitScript(() => {
+      try {
+        window.localStorage.setItem('kaalachakra:v1', '{broken-json');
+      } catch {
+        // Ignore storage errors
+      }
+    });
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Begin', exact: true }).click();
+    await waitForText(page, 'You • Holi');
+
+    const metrics = await page.evaluate(() => {
+      const stage = document.querySelector('.canvas-stage')?.getBoundingClientRect();
+      const topBar = document.querySelector('.top-bar')?.getBoundingClientRect();
+      const dock = document.querySelector('.control-dock')?.getBoundingClientRect();
+      const buttons = [...document.querySelectorAll('.control-dock button')].map((b) =>
+        b.getBoundingClientRect(),
+      );
+      return {
+        stage,
+        topBar,
+        dock,
+        minButtonHeight: Math.min(...buttons.map((b) => b.height)),
+      };
+    });
+
+    expect(metrics.minButtonHeight).toBeGreaterThanOrEqual(44);
+    if (metrics.stage && metrics.topBar && metrics.dock) {
+      expect(metrics.topBar.bottom).toBeLessThanOrEqual(metrics.stage.top + 4);
+      expect(metrics.dock.top).toBeGreaterThanOrEqual(metrics.stage.bottom - 4);
+    }
+
+    await page.screenshot({ path: 'docs/mobile.png' });
+    expect(errors).toEqual([]);
+  });
+});

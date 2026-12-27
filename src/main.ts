@@ -88,7 +88,12 @@ const onKeyDown = (event: KeyboardEvent): void => {
   const target = event.target instanceof Element ? event.target : null;
   if (target?.closest('input, textarea, select, [contenteditable="true"]'))
     return;
-  if (event.code === "Space" && target?.closest("button, summary")) return;
+  if (
+    event.code === "Space" &&
+    target?.closest("button, summary") &&
+    !target?.closest(".dpad, .wait, .interact")
+  )
+    return;
   if (event.code === "Space" || event.code.startsWith("Arrow"))
     event.preventDefault();
   if (
