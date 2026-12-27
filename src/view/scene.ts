@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { COURTYARD_PILLARS } from '../game/levels.ts';
 import type { CourtyardRenderer, ViewQualityOptions } from './types.ts';
-import type { RoleId, SimulationSnapshot } from '../game/state.ts';
+import { sameGridPos, type RoleId, type SimulationSnapshot } from '../game/state.ts';
 import {
   ActorMotion,
-  CELLS,
+  CELLS_7X7,
   COLORS,
   FestivalEffects,
   GATES,
@@ -13,7 +14,6 @@ import {
   frameDelta,
 } from './effects.ts';
 
-const SKIES = [0x4c1d57, 0x2a1b4e, 0x1c5d88, 0x17594a];
 const GROUNDS = [0x6e3562, 0x4b2a58, 0x264c6b, 0x1e4d41];
 
 /** Owns every GPU resource attached to this courtyard, including shared materials. */
@@ -52,14 +52,11 @@ export class CourtyardScene implements CourtyardRenderer {
   private readonly quadrants: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial>[] = [];
   private readonly flames: THREE.Mesh[] = [];
   private readonly firkis: THREE.Group[] = [];
-  private readonly ambient = new THREE.HemisphereLight(0xfff1d6, 0x6e3562, 1.9);
-  private readonly sun = new THREE.DirectionalLight(0xffe8c8, 1.85);
-  private readonly rim = new THREE.DirectionalLight(0xff5ca8, 0.85);
-  private readonly sky = new THREE.Color(SKIES[0]);
-  private readonly skyFrom = new THREE.Color();
+  private readonly ambient = new THREE.HemisphereLight(0xfff1d6, 0x6e3562, 1.95);
+  private readonly sun = new THREE.DirectionalLight(0xffe8c8, 1.9);
+  private readonly rim = new THREE.DirectionalLight(0xff5ca8, 0.9);
   private readonly lightFrom = new THREE.Color();
   private readonly groundFrom = new THREE.Color();
-  private readonly skyTarget = new THREE.Color();
   private readonly lightTarget = new THREE.Color();
   private readonly groundTarget = new THREE.Color();
   private paletteKey = '';
@@ -80,7 +77,7 @@ export class CourtyardScene implements CourtyardRenderer {
         canvas,
         context,
         antialias: !options.lowQuality,
-        alpha: false,
+        alpha: true,
         powerPreference: 'high-performance',
       });
     } catch (error) {
@@ -90,7 +87,8 @@ export class CourtyardScene implements CourtyardRenderer {
     try {
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.22;
+      this.renderer.toneMappingExposure = 1.24;
+      this.renderer.setClearColor(0x000000, 0);
       this.renderer.shadowMap.enabled = !options.lowQuality;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -98,8 +96,8 @@ export class CourtyardScene implements CourtyardRenderer {
       this.camera.up.set(0, 1, 0);
       this.camera.lookAt(0, 0, 0);
 
-      this.scene.background = this.sky;
-      this.scene.fog = new THREE.Fog(this.sky, 17, 34);
+      // Keep scene background transparent so the festival UI artwork renders behind the courtyard diorama
+      this.scene.background = null;
 
       this.sun.position.set(5, 10, 4);
       this.sun.castShadow = !options.lowQuality;
@@ -128,14 +126,14 @@ export class CourtyardScene implements CourtyardRenderer {
   }
 
   private build(): void {
-    const stone = new THREE.MeshStandardMaterial({ color: 0xf4e3c5, roughness: 0.86 });
+    const stone = new THREE.MeshStandardMaterial({ color: 0xf6e6cb, roughness: 0.85 });
+    const lane = new THREE.MeshStandardMaterial({ color: 0xeed5ae, roughness: 0.88 });
     const trim = new THREE.MeshStandardMaterial({ color: 0xe6b865, roughness: 0.55 });
     const sandstone = new THREE.MeshStandardMaterial({ color: 0xd99b66, roughness: 0.9 });
     const mortar = new THREE.MeshStandardMaterial({ color: 0x875340, roughness: 0.92 });
     const brass = new THREE.MeshStandardMaterial({ color: 0xdfa23d, metalness: 0.55, roughness: 0.28 });
     const terra = new THREE.MeshStandardMaterial({ color: 0xc95f3c, roughness: 0.82 });
     const tealTrim = new THREE.MeshStandardMaterial({ color: 0x26b6d8, roughness: 0.5 });
-    const lawn = new THREE.MeshStandardMaterial({ color: 0x2ba870, roughness: 0.88 });
     const leafA = new THREE.MeshStandardMaterial({ color: 0x2f9e62, roughness: 0.85 });
     const leafB = new THREE.MeshStandardMaterial({ color: 0x4cc47c, roughness: 0.8 });
 
@@ -158,103 +156,44 @@ export class CourtyardScene implements CourtyardRenderer {
       return m;
     };
 
-    // Warm sunlit terracotta courtyard floor
-    box(8.8, 0.26, 8.8, 0, -0.22, 0, sandstone, this.scene, false);
+    // Warm sunlit terracotta plinth base supporting the 7x7 courtyard
+    box(8.8, 0.34, 8.8, 0, -0.26, 0, sandstone, this.scene, false);
 
-    // Four vibrant seasonal corner gardens inside the courtyard quadrants
-    // NW: Holi colorful rangoli & gulal pots
-    const nwPad = box(2.4, 0.05, 2.4, -2.15, -0.07, -2.15, stone, this.scene, false);
-    nwPad.receiveShadow = true;
-    for (let i = 0; i < 4; i++) {
-      const rangoli = new THREE.Mesh(
-        new THREE.RingGeometry(0.18 + i * 0.16, 0.3 + i * 0.16, 18),
-        new THREE.MeshStandardMaterial({
-          color: GULAL_PALETTE[i],
-          emissive: GULAL_PALETTE[i],
-          emissiveIntensity: 0.18,
-          roughness: 0.65,
-        }),
-      );
-      rangoli.rotation.x = -Math.PI / 2;
-      rangoli.position.set(-2.15, -0.035, -2.15);
-      rangoli.receiveShadow = true;
-      this.scene.add(rangoli);
-    }
-    for (const [idx, [px, pz]] of [
-      [-1.4, -2.9],
-      [-2.9, -1.4],
-      [-1.55, -1.55],
-    ].entries()) {
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.13, 0.18, 12), terra);
-      bowl.position.set(px, 0.03, pz);
-      bowl.castShadow = true;
-      const heap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.17, 10, 8),
-        new THREE.MeshStandardMaterial({ color: GULAL_PALETTE[idx], emissive: GULAL_PALETTE[idx], emissiveIntensity: 0.25 }),
-      );
-      heap.scale.y = 0.65;
-      heap.position.set(px, 0.12, pz);
-      this.scene.add(bowl, heap);
-    }
-
-    // NE: Diwali glowing diya terrace
-    box(2.4, 0.05, 2.4, 2.15, -0.07, -2.15, mortar, this.scene, false);
-    for (const [dx, dz] of [
-      [1.45, -2.8],
-      [2.8, -1.45],
-      [2.25, -2.25],
-      [1.6, -1.6],
-    ]) {
-      const diya = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.09, 0.09, 12), brass);
-      diya.position.set(dx, 0.0, dz);
-      diya.castShadow = true;
-      const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.06, 0.16, 8),
-        new THREE.MeshBasicMaterial({ color: 0xffe47a }),
-      );
-      flame.position.set(dx, 0.12, dz);
-      this.flames.push(flame);
-      this.scene.add(diya, flame);
-    }
-
-    // SE: Onam emerald garden & lotus blooms
-    box(2.4, 0.06, 2.4, 2.15, -0.065, 2.15, lawn, this.scene, false);
-    for (const [lx, lz, color] of [
-      [1.55, 1.55, 0xf43f8e],
-      [2.7, 1.75, 0xfbbf24],
-      [1.8, 2.7, 0xff80b5],
-    ] as const) {
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 14), leafB);
-      pad.position.set(lx, -0.02, lz);
-      const lotus = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.12, 0),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.2 }),
-      );
-      lotus.position.set(lx, 0.06, lz);
-      this.scene.add(pad, lotus);
-    }
-
-    // SW: Sankranti bright terrace & colorful pinwheel / spool stands
-    box(2.4, 0.05, 2.4, -2.15, -0.07, 2.15, stone, this.scene, false);
-    for (const [idx, [sx, sz]] of [
-      [-1.55, 1.65],
-      [-2.7, 1.65],
-      [-1.65, 2.7],
-    ].entries()) {
-      const spool = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.15, 0.15, 0.28, 12),
-        new THREE.MeshStandardMaterial({ color: GULAL_PALETTE[(idx + 1) % 4], roughness: 0.5 }),
-      );
-      spool.position.set(sx, 0.1, sz);
-      spool.castShadow = true;
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 12), brass);
-      cap.position.set(sx, 0.25, sz);
-      this.scene.add(spool, cap);
-    }
-
-    // 13-Cell Carved Stone Cross
-    for (const [x, z] of CELLS) {
+    // 7x7 Carved Stone Courtyard Grid + Pillars
+    for (const [x, z] of CELLS_7X7) {
+      const isPillar = COURTYARD_PILLARS.some((p) => sameGridPos(p, [x, z]));
+      const onCross = x * z === 0;
       box(0.99, 0.18, 0.99, x, -0.05, z, mortar);
+
+      if (isPillar) {
+        // Carved sandstone courtyard pillar / sanctum wall with brass cap & blossom/lantern
+        box(0.86, 0.82, 0.86, x, 0.38, z, terra);
+        box(0.92, 0.1, 0.92, x, 0.82, z, trim);
+        const isGardenCorner = Math.abs(x) === 2 && Math.abs(z) === 2;
+        if (isGardenCorner) {
+          const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 1), x < 0 ? leafA : leafB);
+          foliage.position.set(x, 1.08, z);
+          foliage.castShadow = true;
+          const bloom = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 8, 6),
+            new THREE.MeshBasicMaterial({ color: GULAL_PALETTE[(x + z + 6) % 4] }),
+          );
+          bloom.position.set(x, 1.38, z);
+          this.scene.add(foliage, bloom);
+        } else {
+          const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.22, 10), brass);
+          finial.position.set(x, 0.98, z);
+          const lantern = new THREE.Mesh(
+            new THREE.SphereGeometry(0.085, 8, 6),
+            new THREE.MeshBasicMaterial({ color: 0xffe680 }),
+          );
+          lantern.position.set(x, 1.14, z);
+          this.flames.push(lantern);
+          this.scene.add(finial, lantern);
+        }
+        continue;
+      }
+
       const shape = new THREE.Shape();
       const a = 0.46;
       const b = 0.075;
@@ -267,6 +206,7 @@ export class CourtyardScene implements CourtyardRenderer {
       shape.lineTo(-a, a - b);
       shape.lineTo(-a, -a + b);
       shape.closePath();
+
       const slab = new THREE.Mesh(
         new THREE.ExtrudeGeometry(shape, {
           depth: 0.075,
@@ -276,7 +216,7 @@ export class CourtyardScene implements CourtyardRenderer {
           bevelSize: 0.025,
           bevelThickness: 0.025,
         }),
-        stone,
+        onCross ? stone : lane,
       );
       slab.rotation.x = -Math.PI / 2;
       slab.position.set(x, 0.04, z);
@@ -284,9 +224,24 @@ export class CourtyardScene implements CourtyardRenderer {
       slab.castShadow = true;
       this.scene.add(slab);
 
-      const border = flatRing(0.41, 0xe2b15b, 0.014);
-      border.position.set(x, 0.145, z);
-      this.scene.add(border);
+      if (onCross) {
+        const border = flatRing(0.41, 0xe2b15b, 0.014);
+        border.position.set(x, 0.145, z);
+        this.scene.add(border);
+      } else {
+        const mosaicColor =
+          x < 0 && z < 0
+            ? GULAL_PALETTE[0]
+            : x > 0 && z < 0
+              ? COLORS[1]
+              : x < 0 && z > 0
+                ? COLORS[2]
+                : COLORS[3];
+        const inlay = flatRing(0.24, mosaicColor, 0.02);
+        inlay.material.opacity = 0.4;
+        inlay.position.set(x, 0.145, z);
+        this.scene.add(inlay);
+      }
     }
 
     // Central Mandala Medallion
@@ -300,7 +255,7 @@ export class CourtyardScene implements CourtyardRenderer {
         new THREE.MeshStandardMaterial({
           color: COLORS[i],
           emissive: COLORS[i],
-          emissiveIntensity: 0.12,
+          emissiveIntensity: 0.15,
           roughness: 0.35,
           side: THREE.DoubleSide,
         }),
@@ -330,36 +285,22 @@ export class CourtyardScene implements CourtyardRenderer {
 
     // Lush Corner Courtyard Trees with Blossoms + Brass Corner Lanterns
     for (const [tx, tz] of [
-      [-3.55, -3.55],
-      [3.55, -3.55],
-      [-3.55, 3.55],
-      [3.55, 3.55],
+      [-3.8, -3.8],
+      [3.8, -3.8],
+      [-3.8, 3.8],
+      [3.8, 3.8],
     ]) {
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.25, 0.44, 12), terra);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.42, 12), terra);
       pot.position.set(tx, 0.1, tz);
       pot.castShadow = true;
       this.scene.add(pot);
-      box(0.13, 0.9, 0.13, tx, 0.55, tz, mortar);
+      box(0.12, 0.85, 0.12, tx, 0.52, tz, mortar);
       for (let j = 0; j < 4; j++) {
-        const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), j % 2 ? leafA : leafB);
-        crown.position.set(tx + Math.sin(j * 1.8) * 0.24, 1.05 + j * 0.14, tz + Math.cos(j * 1.8) * 0.22);
+        const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), j % 2 ? leafA : leafB);
+        crown.position.set(tx + Math.sin(j * 1.8) * 0.22, 1.0 + j * 0.13, tz + Math.cos(j * 1.8) * 0.2);
         crown.castShadow = true;
         this.scene.add(crown);
       }
-      const blossom = new THREE.Mesh(
-        new THREE.SphereGeometry(0.1, 8, 6),
-        new THREE.MeshBasicMaterial({ color: tx < 0 ? 0xf472b6 : 0xfbbf24 }),
-      );
-      blossom.position.set(tx + 0.18, 1.48, tz - 0.12);
-      this.scene.add(blossom);
-
-      // Corner brass lanterns with warm flames
-      const lx = tx * 0.74;
-      box(0.24, 0.42, 0.24, lx, 0.22, tz, brass);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe680 }));
-      lamp.position.set(lx, 0.48, tz);
-      this.flames.push(lamp);
-      this.scene.add(lamp);
     }
 
     // Marigold & Saffron Garlands along North and South walls
@@ -401,7 +342,6 @@ export class CourtyardScene implements CourtyardRenderer {
       this.scene.add(ring);
 
       if (i === 0) {
-        // Holi: Vibrant gulal powder bowl + tricolor powder mounds + dual brass pichkari cannons
         const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.15, 0.16, 16), terra);
         bowl.position.set(x, 0.3, z);
         const mound = new THREE.Mesh(
@@ -412,7 +352,7 @@ export class CourtyardScene implements CourtyardRenderer {
         mound.scale.y = 0.5;
         this.scene.add(bowl, mound);
         for (const sz of [-0.55, 0.55]) {
-          const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 0.52, 10), brass);
+          const cannon = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 0.48, 10), brass);
           cannon.position.set(x - 0.55, 0.4, sz);
           cannon.rotation.z = -0.55;
           cannon.castShadow = true;
@@ -424,7 +364,6 @@ export class CourtyardScene implements CourtyardRenderer {
           this.scene.add(cannon, tip);
         }
       } else if (i === 1) {
-        // Diwali: Tiered glowing brass diya lamp + flanking Deepstambha lamp towers
         const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.14, 0.18, 16), brass);
         bowl.position.set(x, 0.31, z);
         const flame = new THREE.Mesh(
@@ -434,43 +373,37 @@ export class CourtyardScene implements CourtyardRenderer {
         flame.position.set(x, 0.5, z);
         this.flames.push(flame);
         this.scene.add(bowl, flame);
-        for (const sz of [-0.62, 0.62]) {
-          box(0.16, 0.85, 0.16, x + 0.58, 0.45, sz, brass);
-          for (const tierY of [0.55, 0.92]) {
-            const tierBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.08, 0.06, 12), brass);
-            tierBowl.position.set(x + 0.58, tierY, sz);
-            const tierFlame = new THREE.Mesh(
-              new THREE.ConeGeometry(0.055, 0.14, 8),
-              new THREE.MeshBasicMaterial({ color: 0xffe885 }),
-            );
-            tierFlame.position.set(x + 0.58, tierY + 0.1, sz);
-            this.flames.push(tierFlame);
-            this.scene.add(tierBowl, tierFlame);
-          }
+        for (const sz of [-0.58, 0.58]) {
+          box(0.15, 0.8, 0.15, x + 0.55, 0.42, sz, brass);
+          const tierFlame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.06, 0.15, 8),
+            new THREE.MeshBasicMaterial({ color: 0xffe885 }),
+          );
+          tierFlame.position.set(x + 0.55, 0.92, sz);
+          this.flames.push(tierFlame);
+          this.scene.add(tierFlame);
         }
       } else if (i === 2) {
-        // Sankranti: Brass kite-post arches + spinning colorful Firki kite-spool towers
         box(0.075, 1.18, 0.075, -0.3, 0.68, z, brass);
         box(0.075, 1.18, 0.075, 0.3, 0.68, z, brass);
         box(0.68, 0.06, 0.06, 0, 1.24, z, tealTrim);
-        for (const [idx, sx] of [-0.68, 0.68].entries()) {
-          box(0.1, 0.62, 0.1, sx, 0.32, z - 0.35, brass);
+        for (const [idx, sx] of [-0.62, 0.62].entries()) {
+          box(0.1, 0.58, 0.1, sx, 0.32, z - 0.35, brass);
           const firki = new THREE.Group();
-          firki.position.set(sx, 0.72, z - 0.35);
+          firki.position.set(sx, 0.7, z - 0.35);
           const drum = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.14, 0.14, 0.24, 12),
+            new THREE.CylinderGeometry(0.13, 0.13, 0.22, 12),
             new THREE.MeshStandardMaterial({ color: idx === 0 ? 0x2ec7f6 : 0xf43f8e, roughness: 0.45 }),
           );
-          const flangeTop = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.035, 12), brass);
-          flangeTop.position.y = 0.13;
+          const flangeTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.035, 12), brass);
+          flangeTop.position.y = 0.12;
           const flangeBot = flangeTop.clone();
-          flangeBot.position.y = -0.13;
+          flangeBot.position.y = -0.12;
           firki.add(drum, flangeTop, flangeBot);
           this.firkis.push(firki);
           this.scene.add(firki);
         }
       } else {
-        // Onam: Multi-ring Pookalam floral carpet + golden floral torana pillars
         for (let p = 0; p < 10; p++) {
           const petal = new THREE.Mesh(
             new THREE.SphereGeometry(0.13, 8, 6),
@@ -484,15 +417,6 @@ export class CourtyardScene implements CourtyardRenderer {
           petal.scale.set(1, 0.3, 1.6);
           petal.rotation.y = -(p * Math.PI) / 5;
           this.scene.add(petal);
-        }
-        for (const sx of [-0.62, 0.62]) {
-          box(0.12, 0.8, 0.12, sx, 0.42, z + 0.55, brass);
-          const crown = new THREE.Mesh(
-            new THREE.SphereGeometry(0.14, 10, 8),
-            new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.25 }),
-          );
-          crown.position.set(sx, 0.88, z + 0.55);
-          this.scene.add(crown);
         }
       }
     });
@@ -548,7 +472,6 @@ export class CourtyardScene implements CourtyardRenderer {
       head.castShadow = true;
       group.add(head);
 
-      // Festive crown / turban accent
       const crown = new THREE.Mesh(
         new THREE.TorusGeometry(0.11, 0.032, 6, 16),
         new THREE.MeshStandardMaterial({ color: i === 3 ? 0xfbbf24 : COLORS[(i + 1) % 4], transparent: true }),
@@ -571,7 +494,6 @@ export class CourtyardScene implements CourtyardRenderer {
       group.add(scarf);
 
       if (role === 'onam') {
-        // Stylized golden-prowed Vallam boat silhouette for Onam
         const boat = new THREE.Mesh(
           new THREE.BoxGeometry(0.36, 0.12, 0.72),
           new THREE.MeshStandardMaterial({ color: 0xd99b38, roughness: 0.35, transparent: true }),
@@ -601,7 +523,7 @@ export class CourtyardScene implements CourtyardRenderer {
       badgeCanvas.height = 72;
       const ctx = badgeCanvas.getContext('2d');
       if (ctx) {
-        ctx.fillStyle = 'rgba(22, 16, 32, 0.72)';
+        ctx.fillStyle = 'rgba(22, 16, 32, 0.76)';
         ctx.beginPath();
         ctx.roundRect(14, 8, 132, 56, 16);
         ctx.fill();
@@ -655,22 +577,18 @@ export class CourtyardScene implements CourtyardRenderer {
     if (key !== this.paletteKey) {
       this.paletteKey = key;
       this.transition = 0;
-      this.skyFrom.copy(this.sky);
       this.lightFrom.copy(this.rim.color);
       this.groundFrom.copy(this.ambient.groundColor);
       const roleIdx = ROLES.indexOf(s.sim.activeRole);
-      this.skyTarget.set(key === 'finale' ? 0x3a2459 : SKIES[roleIdx]);
       this.lightTarget.set(key === 'finale' ? 0xffe4a8 : COLORS[roleIdx]);
       this.groundTarget.set(key === 'finale' ? 0x5c3673 : GROUNDS[roleIdx]);
     }
 
     this.transition = Math.min(1, this.transition + dt / 0.35);
     const p = this.transition * this.transition * (3 - 2 * this.transition);
-    this.sky.copy(this.skyFrom).lerp(this.skyTarget, p);
     this.rim.color.copy(this.lightFrom).lerp(this.lightTarget, p);
     this.ambient.groundColor.copy(this.groundFrom).lerp(this.groundTarget, p);
     this.ambient.color.copy(this.rim.color).lerp(new THREE.Color(0xfff4d8), 0.72);
-    (this.scene.fog as THREE.Fog).color.copy(this.sky);
 
     if (!reduced) {
       this.flames.forEach((flame, i) => {
@@ -685,7 +603,7 @@ export class CourtyardScene implements CourtyardRenderer {
     this.effects.update(s, dt, reduced, this.options.lowQuality);
     const litCount = s.progress.completedChapters.includes(3) ? 4 : s.progress.completedChapters.length;
     this.quadrants.forEach((q, i) => {
-      q.material.emissiveIntensity = s.phase === 'finale' ? 1.35 : i < litCount ? 0.95 : 0.12;
+      q.material.emissiveIntensity = s.phase === 'finale' ? 1.35 : i < litCount ? 0.95 : 0.15;
     });
 
     const open = [s.sim.eastGateOpen, s.sim.northGateOpen, s.sim.southGateOpen];

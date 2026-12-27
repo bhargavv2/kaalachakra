@@ -18,7 +18,8 @@ KAALACHAKRA takes place in a fictional courtyard of memory inspired by four dist
 - [Playwright](https://playwright.dev/) (Apache-2.0 License) — End-to-end browser verification
 
 ## Audio & Visual Assets
-- All 3D geometries, particle pools, SVG iconography, and Web Audio synthesizer voices are generated procedurally in code with zero external media assets required.
+- Custom 2D festival backdrop illustrations (`public/backgrounds/`) created for Holi, Diwali, Makar Sankranti, and Onam.
+- All 3D courtyard geometries, particle pools, SVG festival objects, and Web Audio synthesizer voices are generated procedurally in code.
 
 ## License
 Original source code is licensed under the [MIT License](LICENSE).

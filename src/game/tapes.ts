@@ -17,6 +17,8 @@ export const DEFAULT_PROGRESS: ProgressSave = {
   version: 1,
   highestUnlockedChapter: 1,
   completedChapters: [],
+  bestStars: {},
+  bestScores: {},
   muted: false,
   reducedMotion: false,
 };
@@ -113,9 +115,31 @@ function isValidChapterId(value: unknown): value is ChapterId {
   return value === 1 || value === 2 || value === 3;
 }
 
+function normalizeBestStars(raw: unknown): Partial<Record<ChapterId, 1 | 2 | 3>> {
+  const out: Partial<Record<ChapterId, 1 | 2 | 3>> = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const rec = raw as Record<string, unknown>;
+  for (const id of [1, 2, 3] as const) {
+    const v = rec[String(id)];
+    if (v === 1 || v === 2 || v === 3) out[id] = v;
+  }
+  return out;
+}
+
+function normalizeBestScores(raw: unknown): Partial<Record<ChapterId, number>> {
+  const out: Partial<Record<ChapterId, number>> = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const rec = raw as Record<string, unknown>;
+  for (const id of [1, 2, 3] as const) {
+    const v = rec[String(id)];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) out[id] = Math.round(v);
+  }
+  return out;
+}
+
 export function normalizeProgress(raw: unknown): ProgressSave {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return { ...DEFAULT_PROGRESS, completedChapters: [] };
+    return { ...DEFAULT_PROGRESS, completedChapters: [], bestStars: {}, bestScores: {} };
   }
 
   const record = raw as Record<string, unknown>;
@@ -148,6 +172,8 @@ export function normalizeProgress(raw: unknown): ProgressSave {
     version: 1,
     highestUnlockedChapter,
     completedChapters,
+    bestStars: normalizeBestStars(record.bestStars),
+    bestScores: normalizeBestScores(record.bestScores),
     muted,
     reducedMotion,
   };
@@ -178,16 +204,16 @@ export function loadProgress(storage?: Pick<Storage, 'getItem'> | null): Progres
           ? globalThis.localStorage
           : null;
     if (!target) {
-      return { ...DEFAULT_PROGRESS, completedChapters: [] };
+      return { ...DEFAULT_PROGRESS, completedChapters: [], bestStars: {}, bestScores: {} };
     }
     const raw = target.getItem(PROGRESS_STORAGE_KEY);
     if (!raw) {
-      return { ...DEFAULT_PROGRESS, completedChapters: [] };
+      return { ...DEFAULT_PROGRESS, completedChapters: [], bestStars: {}, bestScores: {} };
     }
     const parsed: unknown = JSON.parse(raw);
     return normalizeProgress(parsed);
   } catch {
-    return { ...DEFAULT_PROGRESS, completedChapters: [] };
+    return { ...DEFAULT_PROGRESS, completedChapters: [], bestStars: {}, bestScores: {} };
   }
 }
 
@@ -208,17 +234,33 @@ export function saveProgress(
   }
 }
 
-export function markChapterCompleted(progress: ProgressSave, chapterId: ChapterId): ProgressSave {
+export function markChapterCompleted(
+  progress: ProgressSave,
+  chapterId: ChapterId,
+  stars: 1 | 2 | 3 = 3,
+  score = 0,
+): ProgressSave {
   const completedSet = new Set<ChapterId>(progress.completedChapters);
   completedSet.add(chapterId);
   const completedChapters = Array.from(completedSet).sort((a, b) => a - b);
   const nextChapter = Math.min(3, chapterId + 1) as ChapterId;
   const highestUnlockedChapter = Math.max(progress.highestUnlockedChapter, nextChapter) as ChapterId;
 
+  const prevStars = progress.bestStars[chapterId] ?? 0;
+  const prevScore = progress.bestScores[chapterId] ?? 0;
+
   return {
     version: 1,
     highestUnlockedChapter,
     completedChapters,
+    bestStars: {
+      ...progress.bestStars,
+      [chapterId]: (Math.max(prevStars, stars) as 1 | 2 | 3),
+    },
+    bestScores: {
+      ...progress.bestScores,
+      [chapterId]: Math.max(prevScore, Math.round(score)),
+    },
     muted: progress.muted,
     reducedMotion: progress.reducedMotion,
   };

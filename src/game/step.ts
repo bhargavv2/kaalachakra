@@ -1,4 +1,4 @@
-import { getChapterConfig, getRoleMetadata } from './levels.ts';
+import { getChapterConfig, getRoleMetadata, isWalkableForChapter } from './levels.ts';
 import {
   CENTER_CELL,
   DIRECTION_DELTAS,
@@ -10,7 +10,6 @@ import {
   TICKS_PER_COMMAND,
   TOTAL_TICKS,
   WIN_HOLD_TICKS,
-  isWalkableCell,
   sameGridPos,
   type ActorState,
   type ChapterConfig,
@@ -30,7 +29,7 @@ function isDirection(cmd: Command): cmd is Direction {
   return cmd === 'L' || cmd === 'R' || cmd === 'U' || cmd === 'D';
 }
 
-function isAtStation(role: RoleId, pos: GridPos): boolean {
+function isOnStationCell(role: RoleId, pos: GridPos): boolean {
   return sameGridPos(pos, STATIONS[role]);
 }
 
@@ -44,15 +43,21 @@ function buildGateFlags(
   northGateOpen: boolean;
   southGateOpen: boolean;
 } {
-  const holiAtStation = actors.holi?.atStation === true;
-  const diwaliAtStation = actors.diwali?.atStation === true;
-  const sankrantiAtStation = actors.sankranti?.atStation === true;
+  const holiReady = actors.holi?.atStation === true;
+  const diwaliReady = actors.diwali?.atStation === true;
+  const sankrantiReady = actors.sankranti?.atStation === true;
 
   return {
-    eastGateOpen: holiAtStation,
-    northGateOpen: diwaliAtStation && (!chapter.hasMirror || mirrorDirection === 'north'),
-    southGateOpen: sankrantiAtStation && (!chapter.hasKiteLine || kiteLine === 'long'),
+    eastGateOpen: holiReady,
+    northGateOpen: diwaliReady && (!chapter.hasMirror || mirrorDirection === 'north'),
+    southGateOpen: sankrantiReady && (!chapter.hasKiteLine || kiteLine === 'long'),
   };
+}
+
+function computeStars(chapter: ChapterConfig, tick: number): 1 | 2 | 3 {
+  if (tick <= chapter.parTicks) return 3;
+  if (tick <= Math.round(TOTAL_TICKS * 0.65)) return 2;
+  return 1;
 }
 
 export function createInitialSimState(
@@ -73,11 +78,15 @@ export function createInitialSimState(
   for (let i = 0; i < config.roles.length; i++) {
     const role = config.roles[i];
     const meta = getRoleMetadata(role);
+    const hasRelics = (config.relics[role]?.length ?? 0) === 0;
     const actor: ActorState = {
       role,
       pos: CENTER_CELL,
       prevPos: CENTER_CELL,
       facing: meta.defaultFacing,
+      collectedRelics: [],
+      allRelicsCollected: hasRelics,
+      onStationCell: false,
       atStation: false,
       isEcho: i < clampedRoleIndex,
       isActive: i === clampedRoleIndex,
@@ -103,6 +112,8 @@ export function createInitialSimState(
     heldWinTicks: 0,
     allAtStations: false,
     ...gateFlags,
+    score: 0,
+    stars: 0,
     won: false,
     timedOut: false,
     events: [],
@@ -137,9 +148,14 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
     const won = isFinalRole && nextHeldWinTicks >= WIN_HOLD_TICKS;
     const timedOut = !won && nextTick >= TOTAL_TICKS;
 
+    let nextScore = state.score;
+    let nextStars = state.stars;
     const events: VisualEvent[] = [];
     if (won) {
-      events.push({ type: 'won', chapterId: chapter.id });
+      const timeBonus = Math.max(100, Math.round(((TOTAL_TICKS - nextTick) / TOTAL_TICKS) * 600));
+      nextScore += 300 + timeBonus;
+      nextStars = computeStars(chapter, nextTick);
+      events.push({ type: 'won', chapterId: chapter.id, stars: nextStars });
     } else if (timedOut) {
       events.push({ type: 'timed_out', chapterId: chapter.id });
     }
@@ -151,6 +167,8 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
       actors: nextActors,
       actorList: nextActorList,
       heldWinTicks: nextHeldWinTicks,
+      score: nextScore,
+      stars: nextStars,
       won,
       timedOut,
       events,
@@ -171,6 +189,7 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
 
   let nextMirror = state.mirrorDirection;
   let nextKiteLine = state.kiteLine;
+  let nextScore = state.score;
   const events: VisualEvent[] = [];
   const nextActors: Partial<Record<RoleId, ActorState>> = {};
   const nextActorList: ActorState[] = [];
@@ -191,18 +210,19 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
 
     let nextPos = current.pos;
     let nextFacing = current.facing;
+    let nextCollected = current.collectedRelics;
+    const roleRelics = chapter.relics[role] ?? [];
+    let allRelics = current.allRelicsCollected;
 
     if (isDirection(cmd)) {
       nextFacing = cmd;
       const [dx, dz] = DIRECTION_DELTAS[cmd];
       const target: GridPos = [current.pos[0] + dx, current.pos[1] + dz];
 
-      if (isWalkableCell(target[0], target[1])) {
+      if (isWalkableForChapter(chapter, target[0], target[1])) {
         const enteringEast = sameGridPos(target, EAST_GATE) && !sameGridPos(current.pos, EAST_GATE);
-        const enteringNorth =
-          sameGridPos(target, NORTH_GATE) && !sameGridPos(current.pos, NORTH_GATE);
-        const enteringSouth =
-          sameGridPos(target, SOUTH_GATE) && !sameGridPos(current.pos, SOUTH_GATE);
+        const enteringNorth = sameGridPos(target, NORTH_GATE) && !sameGridPos(current.pos, NORTH_GATE);
+        const enteringSouth = sameGridPos(target, SOUTH_GATE) && !sameGridPos(current.pos, SOUTH_GATE);
 
         if (enteringEast && !beforeGates.eastGateOpen) {
           events.push({ type: 'gate_blocked', role, cell: EAST_GATE });
@@ -213,9 +233,34 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
         } else {
           nextPos = target;
           events.push({ type: 'step', role, from: current.pos, to: target });
+
+          // Check relic collection
+          const matchingRelic = roleRelics.find(
+            (r) => sameGridPos(r, target) && !nextCollected.some((c) => sameGridPos(c, r)),
+          );
+          if (matchingRelic) {
+            nextCollected = [...nextCollected, matchingRelic];
+            allRelics = nextCollected.length >= roleRelics.length;
+            const remaining = Math.max(0, roleRelics.length - nextCollected.length);
+            if (role === state.activeRole) {
+              nextScore += 150;
+            }
+            events.push({ type: 'relic_collected', role, cell: target, remaining });
+          }
+
           const wasAtStation = current.atStation;
-          const nowAtStation = isAtStation(role, target);
-          if (!wasAtStation && nowAtStation) {
+          const nowOnStationCell = isOnStationCell(role, target);
+          const nowAtStation = nowOnStationCell && allRelics;
+          if (nowOnStationCell && !allRelics) {
+            events.push({
+              type: 'station_needs_relics',
+              role,
+              remaining: Math.max(1, roleRelics.length - nextCollected.length),
+            });
+          } else if (!wasAtStation && nowAtStation) {
+            if (role === state.activeRole) {
+              nextScore += 250;
+            }
             events.push({ type: 'station_entered', role, cell: target });
           } else if (wasAtStation && !nowAtStation) {
             events.push({ type: 'station_left', role, cell: current.pos });
@@ -223,25 +268,29 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
         }
       }
     } else if (cmd === 'E') {
-      if (role === 'diwali' && sameGridPos(current.pos, STATIONS.diwali) && chapter.hasMirror) {
+      if (role === 'diwali' && current.atStation && chapter.hasMirror) {
         nextMirror = nextMirror === 'south' ? 'north' : 'south';
+        if (role === state.activeRole) nextScore += 100;
         events.push({ type: 'mirror_rotated', role, direction: nextMirror });
-      } else if (
-        role === 'sankranti' &&
-        sameGridPos(current.pos, STATIONS.sankranti) &&
-        chapter.hasKiteLine
-      ) {
+      } else if (role === 'sankranti' && current.atStation && chapter.hasKiteLine) {
         nextKiteLine = nextKiteLine === 'short' ? 'long' : 'short';
+        if (role === state.activeRole) nextScore += 100;
         events.push({ type: 'kite_toggled', role, mode: nextKiteLine });
       }
     }
+
+    const onStationCell = isOnStationCell(role, nextPos);
+    const atStation = onStationCell && allRelics;
 
     const updated: ActorState = {
       ...current,
       pos: nextPos,
       prevPos: current.pos,
       facing: nextFacing,
-      atStation: isAtStation(role, nextPos),
+      collectedRelics: nextCollected,
+      allRelicsCollected: allRelics,
+      onStationCell,
+      atStation,
       lastCommand: cmd,
     };
     nextActors[role] = updated;
@@ -254,8 +303,12 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
   const won = isFinalRole && nextHeldWinTicks >= WIN_HOLD_TICKS;
   const timedOut = !won && nextTick >= TOTAL_TICKS;
 
+  let nextStars = state.stars;
   if (won) {
-    events.push({ type: 'won', chapterId: chapter.id });
+    const timeBonus = Math.max(100, Math.round(((TOTAL_TICKS - nextTick) / TOTAL_TICKS) * 600));
+    nextScore += 300 + timeBonus;
+    nextStars = computeStars(chapter, nextTick);
+    events.push({ type: 'won', chapterId: chapter.id, stars: nextStars });
   } else if (timedOut) {
     events.push({ type: 'timed_out', chapterId: chapter.id });
   }
@@ -273,6 +326,8 @@ export function stepSimulation(state: SimState, activeCommandAtSlot?: Command): 
     heldWinTicks: nextHeldWinTicks,
     allAtStations,
     ...afterGates,
+    score: nextScore,
+    stars: nextStars,
     won,
     timedOut,
     events,

@@ -12,6 +12,9 @@ export type ChapterId = 1 | 2 | 3;
 
 export type GridPos = readonly [number, number];
 
+export const GRID_MIN = -3;
+export const GRID_MAX = 3;
+
 export const TICKS_PER_COMMAND = 10;
 export const SLOTS_PER_TAKE = 180;
 export const TOTAL_TICKS = TICKS_PER_COMMAND * SLOTS_PER_TAKE; // 1800 (30s)
@@ -43,12 +46,23 @@ export const DIRECTION_DELTAS: Readonly<Record<Direction, GridPos>> = {
   D: [0, 1],
 };
 
-export function isWalkableCell(x: number, z: number): boolean {
-  return Number.isInteger(x) && Number.isInteger(z) && x * z === 0 && Math.abs(x) + Math.abs(z) <= 3;
+export function isInCourtyardBounds(x: number, z: number): boolean {
+  return (
+    Number.isInteger(x) &&
+    Number.isInteger(z) &&
+    x >= GRID_MIN &&
+    x <= GRID_MAX &&
+    z >= GRID_MIN &&
+    z <= GRID_MAX
+  );
 }
 
 export function sameGridPos(a: GridPos, b: GridPos): boolean {
   return a[0] === b[0] && a[1] === b[1];
+}
+
+export function gridKey(pos: GridPos): string {
+  return `${pos[0]},${pos[1]}`;
 }
 
 export interface RolePalette {
@@ -62,6 +76,7 @@ export interface RoleMetadata {
   readonly id: RoleId;
   readonly name: string;
   readonly festivalMotif: string;
+  readonly relicLabel: string;
   readonly stationLabel: string;
   readonly contextualHint: string;
   readonly station: GridPos;
@@ -77,6 +92,9 @@ export interface ChapterConfig {
   readonly roles: readonly RoleId[];
   readonly hasMirror: boolean;
   readonly hasKiteLine: boolean;
+  readonly pillars: readonly GridPos[];
+  readonly relics: Readonly<Partial<Record<RoleId, readonly GridPos[]>>>;
+  readonly parTicks: number;
   readonly solutionTapes: Readonly<Partial<Record<RoleId, readonly Command[]>>>;
 }
 
@@ -85,6 +103,9 @@ export interface ActorState {
   readonly pos: GridPos;
   readonly prevPos: GridPos;
   readonly facing: Direction;
+  readonly collectedRelics: readonly GridPos[];
+  readonly allRelicsCollected: boolean;
+  readonly onStationCell: boolean;
   readonly atStation: boolean;
   readonly isEcho: boolean;
   readonly isActive: boolean;
@@ -99,12 +120,14 @@ export interface SealedTape {
 
 export type VisualEvent =
   | { readonly type: 'step'; readonly role: RoleId; readonly from: GridPos; readonly to: GridPos }
+  | { readonly type: 'relic_collected'; readonly role: RoleId; readonly cell: GridPos; readonly remaining: number }
   | { readonly type: 'gate_blocked'; readonly role: RoleId; readonly cell: GridPos }
+  | { readonly type: 'station_needs_relics'; readonly role: RoleId; readonly remaining: number }
   | { readonly type: 'station_entered'; readonly role: RoleId; readonly cell: GridPos }
   | { readonly type: 'station_left'; readonly role: RoleId; readonly cell: GridPos }
   | { readonly type: 'mirror_rotated'; readonly role: RoleId; readonly direction: MirrorDirection }
   | { readonly type: 'kite_toggled'; readonly role: RoleId; readonly mode: KiteLineMode }
-  | { readonly type: 'won'; readonly chapterId: ChapterId }
+  | { readonly type: 'won'; readonly chapterId: ChapterId; readonly stars: 1 | 2 | 3 }
   | { readonly type: 'timed_out'; readonly chapterId: ChapterId };
 
 export interface SimState {
@@ -123,6 +146,8 @@ export interface SimState {
   readonly eastGateOpen: boolean;
   readonly northGateOpen: boolean;
   readonly southGateOpen: boolean;
+  readonly score: number;
+  readonly stars: 0 | 1 | 2 | 3;
   readonly won: boolean;
   readonly timedOut: boolean;
   readonly events: readonly VisualEvent[];
@@ -141,6 +166,8 @@ export interface ProgressSave {
   readonly version: 1;
   readonly highestUnlockedChapter: ChapterId;
   readonly completedChapters: readonly ChapterId[];
+  readonly bestStars: Readonly<Partial<Record<ChapterId, 1 | 2 | 3>>>;
+  readonly bestScores: Readonly<Partial<Record<ChapterId, number>>>;
   readonly muted: boolean;
   readonly reducedMotion: boolean;
 }

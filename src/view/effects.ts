@@ -1,14 +1,21 @@
 import * as THREE from 'three';
-import type { ActorState, RoleId, SimulationSnapshot } from '../game/state.ts';
+import { computeNextMovePlan } from '../game/levels.ts';
+import { sameGridPos, type ActorState, type RoleId, type SimulationSnapshot } from '../game/state.ts';
 
 export const ROLES: RoleId[] = ['holi', 'diwali', 'sankranti', 'onam'];
 export const COLORS = [0xf43f8e, 0xffb72b, 0x2ec7f6, 0x2cd493];
 export const GULAL_PALETTE = [0xf43f8e, 0xfbbf24, 0x22d3ee, 0xa855f7];
 
-export const CELLS: readonly (readonly [number, number])[] = [
-  ...Array.from({ length: 7 }, (_, i) => [i - 3, 0] as const),
-  ...[-3, -2, -1, 1, 2, 3].map((z) => [0, z] as const),
-];
+export const CELLS_7X7: readonly (readonly [number, number])[] = (() => {
+  const cells: [number, number][] = [];
+  for (let z = -3; z <= 3; z++) {
+    for (let x = -3; x <= 3; x++) {
+      cells.push([x, z]);
+    }
+  }
+  return cells;
+})();
+
 export const GATES = [
   [2, 0],
   [0, -2],
@@ -18,35 +25,27 @@ export const GATES = [
 export const clamp = (n: number) => Math.max(0, Math.min(1, n));
 export const frameDelta = (dt: number) => (Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0);
 
-/** Compute the exact next tile and yaw angle guiding the active player. */
-export function nextMoveTarget(s: SimulationSnapshot): { x: number; z: number; angle: number; isStation: boolean } {
+/** Compute the exact next tile and yaw angle guiding the active player via BFS around pillars. */
+export function nextMoveTarget(s: SimulationSnapshot): {
+  x: number;
+  z: number;
+  angle: number;
+  isStation: boolean;
+  isRelicGoal: boolean;
+} {
+  const plan = computeNextMovePlan(s.chapter, s.sim);
   const actor = s.sim.actors[s.sim.activeRole];
   const [ax, az] = actor?.pos ?? [0, 0];
-  const targets: Record<RoleId, readonly [number, number]> = {
-    holi: [-3, 0],
-    diwali: [3, 0],
-    sankranti: [0, -3],
-    onam: [0, 3],
+  const dx = plan.nextCell[0] - ax;
+  const dz = plan.nextCell[1] - az;
+  const angle = dx === 0 && dz === 0 ? 0 : Math.atan2(dx, dz);
+  return {
+    x: plan.nextCell[0],
+    z: plan.nextCell[1],
+    angle,
+    isStation: plan.distance === 0 && plan.goalKind === 'station',
+    isRelicGoal: plan.goalKind === 'relic',
   };
-  const [tx, tz] = targets[s.sim.activeRole];
-  if (ax === tx && az === tz) {
-    return { x: tx, z: tz, angle: 0, isStation: true };
-  }
-  let nx = ax;
-  let nz = az;
-  if (tx !== 0 && az !== 0) {
-    nz += az > 0 ? -1 : 1;
-  } else if (tz !== 0 && ax !== 0) {
-    nx += ax > 0 ? -1 : 1;
-  } else if (tx !== 0) {
-    nx += tx > ax ? 1 : -1;
-  } else {
-    nz += tz > az ? 1 : -1;
-  }
-  const dx = nx - ax;
-  const dz = nz - az;
-  const angle = Math.atan2(dx, dz);
-  return { x: nx, z: nz, angle, isStation: false };
 }
 
 /** Keep command origins because intermediate simulation ticks collapse prevPos. */
@@ -73,7 +72,7 @@ export class ActorMotion {
       snapshot.phase === 'rewinding' || snapshot.sim.won || snapshot.sim.timedOut
         ? 1
         : clamp((snapshot.sim.tick % 10) / 10);
-    const hop = moving && snapshot.phase === 'playing' ? Math.sin(t * Math.PI) * 0.24 : 0;
+    const hop = moving && snapshot.phase === 'playing' ? Math.sin(t * Math.PI) * 0.25 : 0;
     return [cached.x + (cached.tx - cached.x) * t, cached.z + (cached.tz - cached.z) * t, hop];
   }
 }
@@ -129,15 +128,23 @@ export class FestivalEffects {
   private readonly water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly waveLines: THREE.Mesh[] = [];
   private readonly petals: THREE.InstancedMesh;
-  private readonly ripples = [flatRing(0.36, 0xffc457, 0.032), flatRing(0.36, 0xf43f8e, 0.032), flatRing(0.36, 0x34d399, 0.032)];
+  private readonly ripples = [
+    flatRing(0.36, 0xffc457, 0.032),
+    flatRing(0.36, 0xf43f8e, 0.032),
+    flatRing(0.36, 0x34d399, 0.032),
+  ];
   private readonly harmony = flatRing(0.72, 0xffe484, 0.07);
   private readonly harmonyHalo = flatRing(0.84, 0xffffff, 0.025);
   private readonly stencil = new THREE.Group();
   private readonly matrix = new THREE.Object3D();
 
+  // Floating 3D festival relics per role/slot
+  private readonly relicGroup = new THREE.Group();
+  private readonly relicMeshes: Array<{ role: RoleId; idx: number; mesh: THREE.Group }> = [];
+
   // Pulsing next-move waypoint beacon & directional floor chevron
   private readonly beaconGroup = new THREE.Group();
-  private readonly beaconRing = flatRing(0.41, 0xffd56b, 0.05);
+  private readonly beaconRing = flatRing(0.41, 0xffd56b, 0.052);
   private readonly beaconChevron: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>;
 
   constructor() {
@@ -298,11 +305,44 @@ export class FestivalEffects {
     }
     this.root.add(this.stencil);
 
+    // Pre-allocate 8 floating 3D festival relic pools (2 per role)
+    ROLES.forEach((role, rIdx) => {
+      for (let idx = 0; idx < 2; idx++) {
+        const g = new THREE.Group();
+        const col = COLORS[rIdx];
+        const ring = flatRing(0.28, col, 0.035);
+        ring.position.y = 0.17;
+        const orb = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.18, 0),
+          new THREE.MeshStandardMaterial({
+            color: col,
+            emissive: col,
+            emissiveIntensity: 0.75,
+            roughness: 0.25,
+          }),
+        );
+        orb.position.y = 0.48;
+        orb.name = 'orb';
+        const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.23, 0.025, 6, 20),
+          new THREE.MeshBasicMaterial({ color: 0xffe896 }),
+        );
+        halo.position.y = 0.48;
+        halo.rotation.x = Math.PI / 3;
+        halo.name = 'halo';
+        g.add(ring, orb, halo);
+        g.visible = false;
+        this.relicMeshes.push({ role, idx, mesh: g });
+        this.relicGroup.add(g);
+      }
+    });
+    this.root.add(this.relicGroup);
+
     // Next-Move Tile Waypoint Beacon
     this.beaconRing.position.y = 0.175;
     this.beaconChevron = new THREE.Mesh(
       new THREE.ConeGeometry(0.16, 0.34, 4),
-      new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.92 }),
+      new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.94 }),
     );
     this.beaconChevron.rotation.x = Math.PI / 2;
     this.beaconChevron.position.y = 0.34;
@@ -356,9 +396,12 @@ export class FestivalEffects {
             const i = GATES.findIndex((p) => p[0] === event.cell[0] && p[1] === event.cell[1]);
             if (i >= 0) this.pulses[i] = 1;
           }
+          if (!reduced && event.type === 'relic_collected') {
+            this.burst(event.cell[0], event.cell[1], low ? 20 : 48, event.role);
+          }
           if (!reduced && (event.type === 'step' || event.type === 'station_entered')) {
             const p = event.type === 'step' ? event.to : event.cell;
-            const amount = event.role === 'holi' ? (low ? 16 : 36) : event.type === 'station_entered' ? 24 : 8;
+            const amount = event.role === 'holi' ? (low ? 14 : 28) : event.type === 'station_entered' ? 26 : 6;
             this.burst(p[0], p[1], amount, event.role);
           }
         }
@@ -383,6 +426,31 @@ export class FestivalEffects {
     }
     this.powder.geometry.attributes.position.needsUpdate = true;
 
+    // Update Floating Festival Relics (show uncollected relics for the active role bright; others subtle)
+    for (const item of this.relicMeshes) {
+      const roleRelics = s.chapter.relics[item.role] ?? [];
+      const pos = roleRelics[item.idx];
+      const actor = s.sim.actors[item.role];
+      const collected = pos ? (actor?.collectedRelics ?? []).some((c) => sameGridPos(c, pos)) : true;
+      const isRoleInChapter = s.chapter.roles.includes(item.role);
+      const isCurrentRole = item.role === s.sim.activeRole;
+
+      item.mesh.visible = Boolean(pos && isRoleInChapter && !collected && isCurrentRole);
+      if (item.mesh.visible && pos) {
+        item.mesh.position.set(pos[0], 0, pos[1]);
+        const orb = item.mesh.getObjectByName('orb');
+        const halo = item.mesh.getObjectByName('halo');
+        if (orb) {
+          orb.rotation.y = t * 2.2 + item.idx;
+          orb.position.y = reduced ? 0.48 : 0.48 + Math.sin(t * 3 + item.idx) * 0.08;
+        }
+        if (halo) {
+          halo.rotation.z = t * 1.6;
+          halo.position.y = orb ? orb.position.y : 0.48;
+        }
+      }
+    }
+
     // Next-Move Waypoint Beacon
     const showBeacon = s.phase === 'playing' || s.phase === 'title';
     this.beaconGroup.visible = showBeacon;
@@ -393,7 +461,7 @@ export class FestivalEffects {
       this.beaconRing.scale.setScalar(pulse);
       this.beaconChevron.visible = !target.isStation;
       this.beaconChevron.rotation.y = target.angle;
-      this.beaconChevron.position.y = reduced ? 0.3 : 0.3 + Math.sin(t * 5) * 0.06;
+      this.beaconChevron.position.y = reduced ? 0.32 : 0.32 + Math.sin(t * 5) * 0.06;
     }
 
     // Diwali mirror + dual-layer light beam

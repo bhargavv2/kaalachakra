@@ -4,18 +4,33 @@ async function waitForText(page: Page, text: string, timeout = 12000): Promise<v
   await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout });
 }
 
-async function walkUntil(page: Page, key: string, expectedText: string): Promise<void> {
-  await page.keyboard.down(key);
-  try {
-    await expect(page.getByText(expectedText)).toBeVisible({ timeout: 12000 });
-  } finally {
-    await page.keyboard.up(key);
+async function followCoachUntil(
+  page: Page,
+  stopCondition: () => Promise<boolean>,
+  maxSteps = 100,
+): Promise<void> {
+  for (let i = 0; i < maxSteps; i++) {
+    if (await stopCondition()) return;
+    const cmd = await page.evaluate(() => {
+      const btn = document.querySelector<HTMLButtonElement>('button[data-recommended="true"]');
+      if (!btn || btn.disabled) return null;
+      return btn.dataset.direction ?? btn.dataset.action ?? null;
+    });
+    if (cmd === 'L') await page.keyboard.press('ArrowLeft');
+    else if (cmd === 'R') await page.keyboard.press('ArrowRight');
+    else if (cmd === 'U') await page.keyboard.press('ArrowUp');
+    else if (cmd === 'D') await page.keyboard.press('ArrowDown');
+    else if (cmd === 'wait') await page.keyboard.press('Period');
+    else if (cmd === 'interact') await page.keyboard.press('KeyE');
+    else if (cmd === 'seal') await page.keyboard.press('Space');
+    await page.waitForTimeout(170);
   }
+  throw new Error('followCoachUntil exceeded maxSteps without reaching goal');
 }
 
 test.describe('KAALACHAKRA full campaign and resilience', () => {
-  test('completes Chapters I, II, and III using keyboard and reaches finale', async ({ page }) => {
-    test.setTimeout(60000);
+  test('completes Chapters I, II, and III following live BFS coach and reaches finale', async ({ page }) => {
+    test.setTimeout(120000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (msg) => {
@@ -25,66 +40,79 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/');
 
-    // Verify all 3 chapters are unlocked on a fresh session and Chapter III can be launched directly
+    // Verify all 3 chapters are unlocked and background images load cleanly
     await expect(page.getByRole('button', { name: /II • Turn the Light/ })).toBeEnabled();
     await expect(page.getByRole('button', { name: /III • Four Seasons at Once/ })).toBeEnabled();
 
-    // Capture pristine landing view, then enable reduced motion for crisp deterministic rewind transitions
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(300);
     await page.screenshot({ path: 'docs/opening.png' });
     await page.getByRole('button', { name: 'Reduced Motion' }).click();
 
     await page.getByRole('button', { name: 'Begin', exact: true }).click();
     await waitForText(page, 'You • Holi');
 
-    // Chapter I: Holi -> L, Seal; Diwali -> wait/hold R, win
-    await walkUntil(page, 'ArrowLeft', 'Leave your colour here. Press Space.');
+    // Chapter I: Holi gathers 2 offerings + station -> Seal; Diwali gathers 2 offerings + station -> Next
+    await followCoachUntil(page, () =>
+      page.getByText('Leave your colour here. Press Space.').isVisible(),
+    );
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Diwali');
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(300);
     await page.screenshot({ path: 'docs/echoes.png' });
-    await page.keyboard.down('ArrowRight');
-    await expect(page.getByRole('button', { name: 'Next Chapter' })).toBeVisible({ timeout: 12000 });
-    await page.keyboard.up('ArrowRight');
+    await followCoachUntil(page, () =>
+      page.getByRole('button', { name: 'Next Chapter' }).isVisible(),
+    );
     await page.getByRole('button', { name: 'Next Chapter' }).click();
 
-    // Chapter II: Holi, Diwali (+ mirror E), Sankranti
+    // Chapter II: Holi -> Diwali (+E) -> Sankranti -> Next
     await waitForText(page, 'You • Holi');
-    await walkUntil(page, 'ArrowLeft', 'Leave your colour here. Press Space.');
+    await followCoachUntil(page, () =>
+      page.getByText('Leave your colour here. Press Space.').isVisible(),
+    );
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Diwali');
-    await walkUntil(page, 'ArrowRight', 'Rotate the brass mirror north (E) before sealing.');
+    await followCoachUntil(page, () =>
+      page.getByText('Rotate the brass mirror north (E) before sealing.').isVisible(),
+    );
     await page.keyboard.press('KeyE');
-    await page.waitForTimeout(220);
+    await page.waitForTimeout(200);
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Sankranti');
-    await page.keyboard.down('ArrowUp');
-    await expect(page.getByRole('button', { name: 'Next Chapter' })).toBeVisible({ timeout: 12000 });
-    await page.keyboard.up('ArrowUp');
+    await followCoachUntil(page, () =>
+      page.getByRole('button', { name: 'Next Chapter' }).isVisible(),
+    );
     await page.getByRole('button', { name: 'Next Chapter' }).click();
 
-    // Chapter III: Holi, Diwali (+E), Sankranti (+E), Onam
+    // Chapter III: Holi -> Diwali (+E) -> Sankranti (+E) -> Onam -> Finale
     await waitForText(page, 'You • Holi');
-    await walkUntil(page, 'ArrowLeft', 'Leave your colour here. Press Space.');
+    await followCoachUntil(page, () =>
+      page.getByText('Leave your colour here. Press Space.').isVisible(),
+    );
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Diwali');
-    await walkUntil(page, 'ArrowRight', 'Rotate the brass mirror north (E) before sealing.');
+    await followCoachUntil(page, () =>
+      page.getByText('Rotate the brass mirror north (E) before sealing.').isVisible(),
+    );
     await page.keyboard.press('KeyE');
-    await page.waitForTimeout(220);
+    await page.waitForTimeout(200);
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Sankranti');
-    await walkUntil(page, 'ArrowUp', 'Extend the kite line (E) to reach the south reflection.');
+    await followCoachUntil(page, () =>
+      page.getByText('Extend the kite line (E) to reach the south reflection.').isVisible(),
+    );
     await page.keyboard.press('KeyE');
-    await page.waitForTimeout(220);
+    await page.waitForTimeout(200);
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Onam');
-    await walkUntil(page, 'ArrowDown', 'Hold harmony... let every season settle.');
+    await followCoachUntil(page, () =>
+      page.getByText('Hold harmony... let every season settle.').isVisible(),
+    );
     await page.screenshot({ path: 'docs/chapter-three.png' });
 
     await expect(page.getByRole('heading', { name: 'Every season, together' })).toBeVisible({ timeout: 10000 });
@@ -170,7 +198,6 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
     await page.getByRole('button', { name: 'Begin', exact: true }).click();
     await waitForText(page, 'You • Holi');
 
-    // Five consecutive restarts produce no errors or stranded state
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press('ArrowLeft');
       await page.waitForTimeout(190);
@@ -178,12 +205,12 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
       await page.waitForTimeout(100);
     }
 
-    // Complete Holi path after 5 restarts and seal echo
-    await walkUntil(page, 'ArrowLeft', 'Leave your colour here. Press Space.');
+    await followCoachUntil(page, () =>
+      page.getByText('Leave your colour here. Press Space.').isVisible(),
+    );
     await page.keyboard.press('Space');
     await waitForText(page, 'You • Diwali');
 
-    // Undo restores Holi cleanly
     await page.keyboard.press('Backspace');
     await waitForText(page, 'You • Holi');
 

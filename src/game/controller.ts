@@ -463,7 +463,12 @@ export class GameController {
     if (nextSim.won) {
       this.clearInputs();
       this.accumulator = 0;
-      this.progress = markChapterCompleted(this.progress, this.chapter.id);
+      this.progress = markChapterCompleted(
+        this.progress,
+        this.chapter.id,
+        nextSim.stars || 3,
+        nextSim.score,
+      );
       saveProgress(this.progress, this.storage);
       this.phase = this.chapter.id === 3 ? 'finale' : 'chapter_won';
     } else if (nextSim.timedOut) {

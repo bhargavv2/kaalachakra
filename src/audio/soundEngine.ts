@@ -119,9 +119,13 @@ export class SoundEngine {
         case 'step':
           this.playStep(event.role);
           break;
+        case 'relic_collected':
+          this.playRelicChime(event.role, event.remaining);
+          break;
         case 'station_entered':
           this.playGateChime(event.role);
           break;
+        case 'station_needs_relics':
         case 'gate_blocked':
           this.playGateBlocked();
           break;
@@ -165,6 +169,22 @@ export class SoundEngine {
       osc.stop(now + 0.08);
     } catch {
       // No-op if audio node creation fails.
+    }
+  }
+
+  public playRelicChime(role: RoleId, remaining = 0): void {
+    const ready = this.readyAudio();
+    if (!ready) {
+      return;
+    }
+    const { ctx, master } = ready;
+    try {
+      const now = ctx.currentTime;
+      const base = ROLE_FREQUENCIES[role] * (remaining === 0 ? 1.5 : 1.25);
+      this.triggerTone(ctx, master, base, now, 0.22, 0.09, 'sine');
+      this.triggerTone(ctx, master, base * 1.25, now + 0.045, 0.26, 0.07, 'triangle');
+    } catch {
+      // No-op.
     }
   }
 

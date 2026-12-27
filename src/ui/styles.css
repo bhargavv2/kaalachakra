@@ -28,8 +28,8 @@ summary {
   -webkit-tap-highlight-color: transparent;
 }
 button {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: 45px;
+  min-width: 45px;
   border: 1px solid var(--hairline);
   border-radius: 12px;
   padding: 10px 15px;
@@ -102,12 +102,63 @@ p {
     #121620 100%
   );
 }
+.festival-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bg-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 0.65s ease, transform 0.8s ease;
+}
+.bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    rgba(16, 15, 28, 0.34) 0%,
+    rgba(14, 13, 24, 0.72) 78%,
+    rgba(10, 10, 18, 0.86) 100%
+  );
+}
+#app[data-bg-mode="holi"] .bg-holi,
+#app[data-bg-mode="diwali"] .bg-diwali,
+#app[data-bg-mode="sankranti"] .bg-sankranti,
+#app[data-bg-mode="onam"] .bg-onam {
+  opacity: 0.92;
+  transform: scale(1);
+}
+#app[data-bg-mode="quad"] .bg-layer {
+  opacity: 0.78;
+  transform: scale(1);
+}
+#app[data-bg-mode="quad"] .bg-holi {
+  clip-path: polygon(0 0, 50% 0, 50% 50%, 0 50%);
+}
+#app[data-bg-mode="quad"] .bg-diwali {
+  clip-path: polygon(50% 0, 100% 0, 100% 50%, 50% 50%);
+}
+#app[data-bg-mode="quad"] .bg-sankranti {
+  clip-path: polygon(0 50%, 50% 50%, 50% 100%, 0 100%);
+}
+#app[data-bg-mode="quad"] .bg-onam {
+  clip-path: polygon(50% 50%, 100% 50%, 100% 100%, 50% 100%);
+}
 .canvas-stage {
   position: absolute;
   inset: var(--top) 18px var(--bottom);
+  z-index: 1;
   outline: none;
   border-radius: 24px;
   overflow: hidden;
+  background: transparent;
 }
 .canvas-stage canvas {
   display: block;
@@ -118,6 +169,7 @@ p {
 .game-ui {
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
 }
 .glass {
@@ -222,6 +274,42 @@ button[data-recommended="true"]:not(:disabled) {
   align-items: center;
   gap: 8px;
 }
+.stats-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.relic-pill,
+.score-pill {
+  font-size: 11px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e6dfd4;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.relic-pill strong,
+.score-pill strong {
+  color: var(--gold);
+  font-weight: 650;
+}
+.star-rating {
+  text-align: center;
+  font-size: 26px;
+  letter-spacing: 6px;
+  color: #d99b26;
+  margin: 4px 0 6px;
+}
+.score-summary {
+  text-align: center;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.score-summary strong {
+  color: #252535;
+}
 .timer {
   font-variant-numeric: tabular-nums;
   font-size: 22px;
@@ -324,7 +412,7 @@ button[data-recommended="true"]:not(:disabled) {
 .dpad {
   display: grid;
   grid-template-columns: repeat(3, 48px) 66px;
-  grid-template-rows: 44px 44px;
+  grid-template-rows: 45px 45px;
   gap: 6px;
 }
 .direction {
@@ -762,6 +850,9 @@ button[data-recommended="true"]:not(:disabled) {
   .utilities {
     gap: 5px;
   }
+  .stats-pills {
+    display: none;
+  }
   .utilities button {
     padding: 8px;
     font-size: 11px;
@@ -812,8 +903,8 @@ button[data-recommended="true"]:not(:disabled) {
   }
   .dpad {
     padding: 6px;
-    grid-template-columns: repeat(3, 44px);
-    grid-template-rows: repeat(3, 44px);
+    grid-template-columns: repeat(3, 45px);
+    grid-template-rows: repeat(3, 45px);
     gap: 3px;
     border-radius: 16px;
   }

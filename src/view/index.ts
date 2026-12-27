@@ -6,7 +6,7 @@ export function createCourtyardRenderer(container: HTMLElement, options: ViewQua
   const canvas = document.createElement('canvas');
   let context: WebGL2RenderingContext | null = null;
   try {
-    context = canvas.getContext('webgl2', { antialias: !options.lowQuality, alpha: false, powerPreference: 'low-power' });
+    context = canvas.getContext('webgl2', { antialias: !options.lowQuality, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (context) return new CourtyardScene(container, options, canvas, context);
   } catch {
     // A separate canvas is required after an unsuccessful WebGL initialization.

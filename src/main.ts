@@ -8,6 +8,17 @@ import { createCourtyardRenderer } from "./view/index.ts";
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("KAALACHAKRA requires an #app mount point.");
 
+const backdrop = document.createElement("div");
+backdrop.className = "festival-backdrop";
+backdrop.setAttribute("aria-hidden", "true");
+backdrop.innerHTML = (["holi", "diwali", "sankranti", "onam"] as const)
+  .map(
+    (role) =>
+      `<div class="bg-layer bg-${role}" style="background-image:url('./backgrounds/${role}.jpg')"></div>`,
+  )
+  .join("") + '<div class="bg-scrim"></div>';
+app.append(backdrop);
+
 const stage = document.createElement("div");
 stage.className = "canvas-stage";
 stage.tabIndex = 0;
