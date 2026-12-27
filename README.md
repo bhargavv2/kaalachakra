@@ -46,7 +46,7 @@ kaalachakra/
 ├── README.md                   # System architecture, gameplay guide & setup
 ├── public/
 │   ├── favicon.svg             # Four-season mandala icon
-│   └── backgrounds/            # 16:9 festival backdrop murals (holi, diwali, sankranti, onam)
+│   └── backgrounds/            # 16:9 festival backdrop murals (holi, diwali, sankranti, onam) + app-icon.jpg
 ├── src/
 │   ├── main.ts                 # App lifecycle, pointer raycasting, swipe thresholds & keyboard routing
 │   ├── game/
@@ -55,7 +55,7 @@ kaalachakra/
 │   │   ├── arcadeController.ts # Login, Solo/Multiplayer turns, 4-move trial, 120 Hz loop & scores
 │   │   └── engines/
 │   │       ├── holiEngine.ts   # Moving balloons, combo streaks, slow-mo & mud decoys
-│   │       ├── diwaliEngine.ts # Rising Sky Shots, smoke decoys & golden chakra firework chains
+│   │       ├── diwaliEngine.ts # Domino Sky Cascade firework shockwaves & Golden Mega chain explosions
 │   │       ├── sankrantiEngine.ts # Easy Left/Right kite gliding, SPACE Manja Slash, stars & flapping crows
 │   │       └── onamEngine.ts   # Subway-Surfers 3-lane snake boat racing, lotuses, boosts & AI boats
 │   ├── audio/
@@ -91,7 +91,7 @@ kaalachakra/
 | Festival Game | Guided Warm-up & Gameplay | Controls |
 |---|---|---|
 | **Holi — Colour Blast** | Practice popping `4` bright balloons, then score combos (`1×`–`5×`) across moving targets & golden slow-motion orbs while avoiding mud decoys. | Click or Tap balloons |
-| **Diwali — Sky Shots** | Practice bursting `4` bright Sky Shots, then tap rising Firework Rockets & Golden Chakras over glowing palace steps (avoiding dark smoke bombs) for multi-rocket chain bursts! | Click or Tap rising Sky Shots |
+| **Diwali — Sky Cascade** | Domino chain-reaction firework puzzle: tap intersections between drifting Sky Orbs & Golden Mega Shells to launch **expanding Shockwave Rings**—every orb caught spawns its own blast wave for massive `5×–12×` cascades! | Tap Clusters to Chain-Explode |
 | **Sankranti — Kite Clash** | Simple single-plane steering (**no Up/Down**): glide Left/Right to catch spinning 3D Golden Stars & cyan Turbo Rings, weave past flapping crows, and hit **`SPACE`** to slice rival kites cleanly (`Kai Po Che!` resets Slash cooldown!). | `← / →`, `A / D`, Drag + **`SPACE` Slash** |
 | **Onam — Boat Rush** | **Subway-Surfers-style 3 Lanes (`Left` · `Middle` · `Right`)**: Each click/key shifts strictly one lane at a time (`Middle → Right → Middle → Left`). Collect lotus blossoms, ride blue currents, dodge logs, and overtake 3 AI snake boats. | `← / →`, `A / D`, Left/Right Buttons, or Swipe |
 

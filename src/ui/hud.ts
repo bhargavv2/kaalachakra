@@ -71,8 +71,8 @@ export class ArcadeHUD {
     return `
       <div class="login-shell">
         <form class="login-card glass" data-form="login">
-          <div class="login-emblems">
-            ${GAME_IDS.map((id) => `<span class="mini-emblem">${festivalObject3D(id)}</span>`).join('')}
+          <div class="login-icon-wrap">
+            <img class="login-app-icon" src="./app-icon.jpg" alt="KAALACHAKRA — Festival Rush app icon" />
           </div>
           <p class="eyebrow">Festival City Arcade</p>
           <h1>KAALACHAKRA</h1>
@@ -145,7 +145,7 @@ export class ArcadeHUD {
       <div class="lobby-shell">
         <header class="lobby-header glass">
           <div class="lobby-brand">
-            <div class="brand-crest">${icon('crest')}</div>
+            <img class="brand-crest-img" src="./app-icon.jpg" alt="KAALACHAKRA icon" />
             <div>
               <p class="eyebrow">Festival City Arcade</p>
               <h1>KAALACHAKRA</h1>
@@ -505,7 +505,7 @@ export class ArcadeHUD {
             }
           }
         } else if (s.activeGame === 'diwali' && s.diwali) {
-          extraBox.innerHTML = `Bursts <strong data-stat="extra">${s.diwali.totalBurst}</strong>`;
+          extraBox.innerHTML = `Chained <strong data-stat="extra">${s.diwali.totalCascade}</strong> · Best <strong>${s.diwali.bestChain}×</strong>`;
         } else {
           extraBox.innerHTML = `Combo <strong data-stat="extra">${s.combo}×</strong>`;
         }

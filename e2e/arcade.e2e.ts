@@ -10,7 +10,9 @@ test.describe('KAALACHAKRA — Festival City Arcade', () => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/');
 
-    // 1. Login with name
+    // 1. Login with name + verify uploaded KAALACHAKRA app icon renders
+    await expect(page.locator('.login-app-icon')).toBeVisible();
+    await page.screenshot({ path: 'docs/login.png' });
     await page.fill('[data-input="login-name"]', 'Aarav');
     await page.click('button[type="submit"]');
     await page.waitForSelector('.boards-grid');
@@ -80,7 +82,9 @@ test.describe('KAALACHAKRA — Festival City Arcade', () => {
 
     await page.click('[data-action="play-diwali"]');
     await page.click('[data-action="skip-trial"]');
-    await expect(page.locator('.live-callout')).toContainText('Sky Shots');
+    await expect(page.locator('.live-callout')).toContainText('Chain');
+    const diwaliStage = await page.locator('.canvas-stage').boundingBox();
+    await page.mouse.click(diwaliStage!.x + diwaliStage!.width * 0.5, diwaliStage!.y + diwaliStage!.height * 0.5);
     await page.screenshot({ path: 'docs/diwali.png' });
 
     await page.click('[data-action="lobby"]');

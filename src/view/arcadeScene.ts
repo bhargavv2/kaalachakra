@@ -172,9 +172,14 @@ export class ArcadeScene3D implements ArcadeRenderer {
   private readonly holiTargetPool: THREE.Group[] = [];
   private readonly holiProjPool: THREE.Mesh[] = [];
 
-  // Diwali dynamic pools (palace diyas + rising Sky Shot rockets — zero white wind strip!)
+  // Diwali dynamic pools (palace diyas + Sky Cascade orbs & expanding firework blast rings)
   private readonly diyaFlames: THREE.Mesh[] = [];
-  private readonly diwaliRocketPool: THREE.Group[] = [];
+  private readonly diwaliOrbPool: THREE.Group[] = [];
+  private readonly diwaliWavePool: Array<{
+    group: THREE.Group;
+    discMat: THREE.MeshBasicMaterial;
+    ringMat: THREE.MeshBasicMaterial;
+  }> = [];
 
   // Sankranti dynamic pools (rooftops, stars, cyan rings, rival kites, flapping crows)
   private readonly rooftopRows: THREE.Group[] = [];
@@ -415,36 +420,58 @@ export class ArcadeScene3D implements ArcadeRenderer {
     }
     this.spectators.set('diwali', crowd);
 
-    // Pre-allocated Pool of 14 Rising Sky Shot Fireworks
-    for (let i = 0; i < 14; i++) {
-      const rg = new THREE.Group();
-      const pad = new THREE.Mesh(
-        new THREE.CircleGeometry(0.55, 20),
-        new THREE.MeshBasicMaterial({ color: 0x100b1d, transparent: true, opacity: 0.72 }),
+    // Pre-allocated Pool of 20 Drifting Firework Orbs
+    for (let i = 0; i < 20; i++) {
+      const og = new THREE.Group();
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.34, 16, 12),
+        new THREE.MeshStandardMaterial({ color: 0xffb72b, emissive: 0xff9800, emissiveIntensity: 0.9 }),
       );
-      pad.rotation.x = -Math.PI / 2;
-      pad.position.y = 0.02;
-
-      const shell = new THREE.Mesh(
-        new THREE.ConeGeometry(0.32, 0.85, 10),
-        new THREE.MeshStandardMaterial({ color: 0xffb72b, emissive: 0xff9800, emissiveIntensity: 0.8 }),
-      );
-      shell.rotation.x = -Math.PI / 3;
-      shell.position.y = 0.65;
-      shell.name = 'shell';
+      sphere.position.y = 0.48;
+      sphere.name = 'orb';
 
       const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.52, 0.06, 8, 22),
+        new THREE.TorusGeometry(0.45, 0.045, 8, 22),
         new THREE.MeshBasicMaterial({ color: 0xffe885 }),
       );
       halo.rotation.x = Math.PI / 2;
-      halo.position.y = 0.58;
+      halo.position.y = 0.48;
       halo.name = 'halo';
 
-      rg.add(pad, shell, halo);
-      rg.visible = false;
-      this.diwaliRocketPool.push(rg);
-      root.add(rg);
+      og.add(sphere, halo);
+      og.visible = false;
+      this.diwaliOrbPool.push(og);
+      root.add(og);
+    }
+
+    // Pre-allocated Pool of 20 Expanding Golden Shockwave Rings
+    for (let i = 0; i < 20; i++) {
+      const wg = new THREE.Group();
+      const discMat = new THREE.MeshBasicMaterial({
+        color: 0xffb72b,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 32), discMat);
+      disc.rotation.x = -Math.PI / 2;
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xffe885,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 32), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+
+      wg.position.y = 0.45;
+      wg.add(disc, ring);
+      wg.visible = false;
+      this.diwaliWavePool.push({ group: wg, discMat, ringMat });
+      root.add(wg);
     }
   }
 
@@ -655,14 +682,13 @@ export class ArcadeScene3D implements ArcadeRenderer {
       if (ev.type === 'holi_hit') {
         this.burst(ev.x, ev.y, ev.z, ev.golden ? 54 : 28, ev.golden ? 0xffe885 : GULAL_COLORS[ev.combo % 4]);
         if (ev.golden) this.shakeTimer = 0.22;
-      } else if (ev.type === 'holi_decoy' || ev.type === 'diwali_fizzle' || ev.type === 'hit_hazard') {
-        this.burst(ev.x, ev.y, ev.z, 24, 0x64748b);
-        this.shakeTimer = 0.22;
-      } else if (ev.type === 'diwali_shot') {
+      } else if (ev.type === 'holi_decoy' || ev.type === 'diwali_dud' || ev.type === 'hit_hazard') {
+        this.burst(ev.x, 0.48, ev.z, 22, 0x64748b);
+        this.shakeTimer = 0.2;
+      } else if (ev.type === 'diwali_cascade') {
         const col = GULAL_COLORS[ev.colorIndex % 4];
-        this.burst(ev.x, ev.y + 0.35, ev.z, ev.mega ? 64 : 36, ev.mega ? 0xffe885 : col);
-        this.burst(ev.x, ev.y + 0.65, ev.z, ev.mega ? 40 : 18, 0xffea75);
-        if (ev.mega) this.shakeTimer = 0.24;
+        this.burst(ev.x, 0.52, ev.z, ev.mega ? 62 : ev.depth >= 2 ? 36 : 20, ev.mega ? 0xffe885 : col);
+        if (ev.mega || ev.depth >= 3) this.shakeTimer = 0.2;
       } else if (ev.type === 'kite_star') {
         this.burst(ev.x, 0.7, 2.1, 26, ev.power ? 0x38bdf8 : 0xffdf6b);
         if (ev.power) this.shakeTimer = 0.18;
@@ -782,36 +808,49 @@ export class ArcadeScene3D implements ArcadeRenderer {
       }
     });
 
-    this.diwaliRocketPool.forEach((rg, idx) => {
-      const rocket = w.rockets[idx];
-      if (!rocket) {
-        rg.visible = false;
+    this.diwaliOrbPool.forEach((og, idx) => {
+      const orb = w.orbs[idx];
+      if (!orb) {
+        og.visible = false;
         return;
       }
-      rg.visible = true;
-      const heightY = Math.max(0.35, (2.7 - rocket.z) * 0.32);
-      rg.position.set(rocket.x, 0, rocket.z);
-      const shell = rg.getObjectByName('shell') as THREE.Mesh;
-      const halo = rg.getObjectByName('halo') as THREE.Mesh;
-      const shellMat = shell.material as THREE.MeshStandardMaterial;
+      og.visible = true;
+      og.position.set(orb.x, 0, orb.z);
+      const sphere = og.getObjectByName('orb') as THREE.Mesh;
+      const halo = og.getObjectByName('halo') as THREE.Mesh;
+      const mat = sphere.material as THREE.MeshStandardMaterial;
       const haloMat = halo.material as THREE.MeshBasicMaterial;
-
       const col =
-        rocket.kind === 'smoke'
+        orb.kind === 'dud'
           ? 0x334155
-          : rocket.kind === 'mega'
+          : orb.kind === 'mega'
             ? 0xffea75
-            : GULAL_COLORS[rocket.colorIndex];
-      shell.position.y = heightY;
-      halo.position.y = heightY;
-      shellMat.color.setHex(col);
-      shellMat.emissive.setHex(rocket.kind === 'smoke' ? 0x0f172a : col);
-      shellMat.emissiveIntensity = rocket.kind === 'mega' ? 1.2 : rocket.kind === 'smoke' ? 0.2 : 0.75;
-      haloMat.color.setHex(rocket.kind === 'smoke' ? 0xef4444 : rocket.kind === 'mega' ? 0xffe885 : 0xffdf6b);
-      rg.scale.setScalar(rocket.kind === 'mega' ? 1.25 : 1);
+            : GULAL_COLORS[orb.colorIndex];
+      mat.color.setHex(col);
+      mat.emissive.setHex(orb.kind === 'dud' ? 0x0f172a : col);
+      mat.emissiveIntensity = orb.kind === 'mega' ? 1.2 : orb.kind === 'dud' ? 0.15 : 0.85;
+      haloMat.color.setHex(orb.kind === 'dud' ? 0xef4444 : 0xffe885);
+      og.scale.setScalar(orb.kind === 'mega' ? 1.28 : 1);
       if (!reduced) {
-        halo.rotation.y = t * 4;
+        halo.rotation.y = t * 3.5 + idx;
       }
+    });
+
+    this.diwaliWavePool.forEach((entry, idx) => {
+      const wave = w.waves[idx];
+      if (!wave) {
+        entry.group.visible = false;
+        return;
+      }
+      entry.group.visible = true;
+      entry.group.position.set(wave.x, 0.45, wave.z);
+      entry.group.scale.setScalar(Math.max(0.1, wave.radius));
+      const fade = Math.max(0, 1 - wave.age / wave.life);
+      const col = wave.depth === 1 ? 0xffe885 : GULAL_COLORS[wave.colorIndex % 4];
+      entry.discMat.color.setHex(col);
+      entry.ringMat.color.setHex(0xffffff);
+      entry.discMat.opacity = fade * 0.26;
+      entry.ringMat.opacity = fade * 0.92;
     });
   }
 

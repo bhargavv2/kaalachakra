@@ -44,10 +44,10 @@ export const GAME_CATALOG: Readonly<Record<GameId, GameCatalogEntry>> = {
   diwali: {
     id: 'diwali',
     name: 'Diwali',
-    subtitle: 'Sky Shots',
-    tagline: 'Tap rising Diwali Sky Shots & Golden Chakras over the palace steps for huge chain fireworks!',
-    controlHint: 'Tap Rising Sky Shots',
-    trialInstruction: 'Tap any bright rising Sky Shot Rocket in the night sky!',
+    subtitle: 'Sky Cascade',
+    tagline: 'Tap intersections to launch expanding Golden Firework Rings—chain 10+ drifting Sky Orbs in one blast!',
+    controlHint: 'Tap Clusters to Chain-Explode',
+    trialInstruction: 'Tap near floating Sky Orbs to expand a Golden Chain Ring!',
     accentHex: '#FFB72B',
     secondaryHex: '#FFF3B0',
   },
@@ -105,22 +105,36 @@ export interface HoliWorldState {
   readonly lastCallout: string;
 }
 
-export interface SkyShotRocket {
+export interface CascadeOrb {
   readonly id: number;
-  readonly kind: 'shot' | 'mega' | 'smoke';
+  readonly kind: 'orb' | 'mega' | 'dud';
   readonly x: number;
   readonly z: number;
-  readonly speed: number;
+  readonly vx: number;
+  readonly vz: number;
+  readonly radius: number;
   readonly colorIndex: number;
-  readonly wobblePhase: number;
-  readonly burst: boolean;
+}
+
+export interface BlastWave {
+  readonly id: number;
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly maxRadius: number;
+  readonly age: number;
+  readonly life: number;
+  readonly depth: number;
+  readonly colorIndex: number;
 }
 
 export interface DiwaliWorldState {
-  readonly rockets: readonly SkyShotRocket[];
+  readonly orbs: readonly CascadeOrb[];
+  readonly waves: readonly BlastWave[];
+  readonly reloadCooldown: number;
   readonly terraceGlow: number;
-  readonly totalBurst: number;
-  readonly misses: number;
+  readonly totalCascade: number;
+  readonly bestChain: number;
   readonly lastCallout: string;
 }
 
@@ -190,8 +204,8 @@ export interface OnamWorldState {
 export type GameEvent =
   | { readonly type: 'holi_hit'; readonly x: number; readonly y: number; readonly z: number; readonly golden: boolean; readonly combo: number }
   | { readonly type: 'holi_decoy'; readonly x: number; readonly y: number; readonly z: number }
-  | { readonly type: 'diwali_shot'; readonly x: number; readonly y: number; readonly z: number; readonly mega: boolean; readonly colorIndex: number }
-  | { readonly type: 'diwali_fizzle'; readonly x: number; readonly y: number; readonly z: number }
+  | { readonly type: 'diwali_cascade'; readonly x: number; readonly z: number; readonly depth: number; readonly mega: boolean; readonly colorIndex: number }
+  | { readonly type: 'diwali_dud'; readonly x: number; readonly z: number }
   | { readonly type: 'kite_star'; readonly x: number; readonly y: number; readonly z: number; readonly power: boolean }
   | { readonly type: 'kite_cut'; readonly x: number; readonly y: number; readonly z: number }
   | { readonly type: 'kite_slash'; readonly x: number }

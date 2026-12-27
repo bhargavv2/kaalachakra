@@ -78,17 +78,21 @@ export class SoundEngine {
           break;
         }
         case 'holi_decoy':
-        case 'diwali_fizzle':
+        case 'diwali_dud':
         case 'hit_hazard':
           this.playThud();
           break;
-        case 'diwali_shot':
-          this.playChime(ev.mega ? 659.25 : 523.25 + ev.colorIndex * 65, ev.mega ? 0.28 : 0.16);
-          if (ev.mega) {
-            this.playChime(880, 0.24, 0.05);
-            this.playChime(1174.66, 0.26, 0.1);
+        case 'diwali_cascade': {
+          const note =
+            SoundEngine.PENTATONIC_SCALE[
+              Math.min(SoundEngine.PENTATONIC_SCALE.length - 1, Math.max(0, ev.depth - 1))
+            ];
+          this.playChime(ev.mega ? 1046.5 : note, ev.mega ? 0.28 : 0.16);
+          if (ev.mega || ev.depth >= 3) {
+            this.playChime(1318.5, 0.22, 0.045);
           }
           break;
+        }
         case 'kite_star':
           this.playChime(ev.power ? 880 : 659.25, ev.power ? 0.26 : 0.14);
           if (ev.power) this.playChime(1174.66, 0.22, 0.06);
