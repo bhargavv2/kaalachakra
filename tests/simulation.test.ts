@@ -415,8 +415,8 @@ describe('Tapes, controller rewind, timeout preservation, and storage resilience
     expect(ctrl.getSnapshot().sealedTapes).toHaveLength(1);
     expect(ctrl.getSnapshot().sim.activeRole).toBe('diwali');
 
-    // Idle until timeout (900 ticks = 15s)
-    for (let i = 0; i < 900; i++) {
+    // Idle until timeout (TOTAL_TICKS = 1800 = 30s)
+    for (let i = 0; i < TOTAL_TICKS; i++) {
       ctrl.advanceTime(FIXED_DT);
     }
 

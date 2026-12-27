@@ -25,10 +25,10 @@ The four traditions—inspired by regional celebrations across India—remain cu
 
 ## Gameplay Features & Controls
 
-### Three-Chapter Campaign
-- **I • Powder and Flame** — Two roles (Holi, Diwali). Introduces echo sealing, gate prerequisites, and simultaneous station harmony.
-- **II • Turn the Light** — Three roles (Holi, Diwali, Sankranti). Introduces the rotatable brass mirror at the east station with dotted beam previews.
-- **III • Four Seasons at Once** — Four roles (Holi, Diwali, Sankranti, Onam). Combines mirror orientation with short vs. long kite-line shadow alignment and full mandala illumination.
+- **Three-Chapter Open Campaign**: All three chapters are unlocked from the start so players can start with any season or progress sequentially:
+  - **I • Powder and Flame** — Two roles (Holi, Diwali). Introduces echo sealing, gate prerequisites, and simultaneous station harmony.
+  - **II • Turn the Light** — Three roles (Holi, Diwali, Sankranti). Introduces the rotatable brass mirror at the east station with dotted beam previews.
+  - **III • Four Seasons at Once** — Four roles (Holi, Diwali, Sankranti, Onam). Combines mirror orientation with short vs. long kite-line shadow alignment and full mandala illumination.
 
 ### Controls & Accessibility
 
@@ -62,7 +62,7 @@ flowchart LR
 ```
 
 ### Simulation Invariants
-- **Fixed 60 Hz Determinism**: `requestAnimationFrame` accumulates elapsed frame deltas clamped to `100 ms` and steps `1/60 s` ticks (`900` ticks / `90` command slots per 15-second take). Render frame rate (`30 fps`, `60 fps`, or `120 fps`) never alters simulation timing.
+- **Fixed 60 Hz Determinism**: `requestAnimationFrame` accumulates elapsed frame deltas clamped to `100 ms` and steps `1/60 s` ticks (`1800` ticks / `180` command slots per 30-second take). Render frame rate (`30 fps`, `60 fps`, or `120 fps`) never alters simulation timing.
 - **Snapshot Gate Resolution**: At every command boundary (`tick % 10 === 9`), all actors resolve simultaneously against the same `before` snapshot of station occupancy, mirror direction, and kite line state. Gates restrict entry only; echoes pass through one another freely.
 - **Two-Second Harmony**: Completing a chapter requires all active roles to occupy their stations simultaneously for `120` consecutive ticks (`2.0 s`), resetting on any gap.
 

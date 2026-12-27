@@ -2,37 +2,66 @@ import * as THREE from 'three';
 import type { ActorState, RoleId, SimulationSnapshot } from '../game/state.ts';
 
 export const ROLES: RoleId[] = ['holi', 'diwali', 'sankranti', 'onam'];
-export const COLORS = [0xe84393, 0xffbf50, 0x45c9ee, 0x47d49b];
+export const COLORS = [0xf43f8e, 0xffb72b, 0x2ec7f6, 0x2cd493];
+export const GULAL_PALETTE = [0xf43f8e, 0xfbbf24, 0x22d3ee, 0xa855f7];
+
 export const CELLS: readonly (readonly [number, number])[] = [
   ...Array.from({ length: 7 }, (_, i) => [i - 3, 0] as const),
-  ...[-3, -2, -1, 1, 2, 3].map(z => [0, z] as const),
+  ...[-3, -2, -1, 1, 2, 3].map((z) => [0, z] as const),
 ];
-export const GATES = [[2, 0], [0, -2], [0, 2]] as const;
+export const GATES = [
+  [2, 0],
+  [0, -2],
+  [0, 2],
+] as const;
+
 export const clamp = (n: number) => Math.max(0, Math.min(1, n));
-export const frameDelta = (dt: number) => Number.isFinite(dt) ? Math.max(0, Math.min(dt, .1)) : 0;
+export const frameDelta = (dt: number) => (Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0);
 
 /** Keep command origins because intermediate simulation ticks collapse prevPos. */
 export class ActorMotion {
   private origins = new Map<RoleId, { slot: number; x: number; z: number; tx: number; tz: number }>();
+
   position(actor: ActorState, snapshot: SimulationSnapshot): [number, number] {
     const slot = Math.floor(snapshot.sim.tick / 10);
     let cached = this.origins.get(actor.role);
     if (!cached || cached.slot !== slot || cached.tx !== actor.pos[0] || cached.tz !== actor.pos[1]) {
-      const missedBoundary = cached && cached.slot < slot && actor.prevPos[0] === actor.pos[0] && actor.prevPos[1] === actor.pos[1];
-      cached = { slot, x: missedBoundary ? cached!.tx : actor.prevPos[0], z: missedBoundary ? cached!.tz : actor.prevPos[1], tx: actor.pos[0], tz: actor.pos[1] };
+      const missedBoundary =
+        cached && cached.slot < slot && actor.prevPos[0] === actor.pos[0] && actor.prevPos[1] === actor.pos[1];
+      cached = {
+        slot,
+        x: missedBoundary ? cached!.tx : actor.prevPos[0],
+        z: missedBoundary ? cached!.tz : actor.prevPos[1],
+        tx: actor.pos[0],
+        tz: actor.pos[1],
+      };
       this.origins.set(actor.role, cached);
     }
-    const t = snapshot.phase === 'rewinding' || snapshot.sim.won || snapshot.sim.timedOut
-      ? 1 : clamp((snapshot.sim.tick % 10) / 10);
+    const t =
+      snapshot.phase === 'rewinding' || snapshot.sim.won || snapshot.sim.timedOut
+        ? 1
+        : clamp((snapshot.sim.tick % 10) / 10);
     return [cached.x + (cached.tx - cached.x) * t, cached.z + (cached.tz - cached.z) * t];
   }
 }
 
-export function flatRing(radius: number, color: number, width = .025): THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> {
-  const mesh = new THREE.Mesh(new THREE.RingGeometry(radius - width, radius, 64),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false }));
+export function flatRing(
+  radius: number,
+  color: number,
+  width = 0.03,
+): THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial> {
+  const mesh = new THREE.Mesh(
+    new THREE.RingGeometry(radius - width, radius, 64),
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = .15;
+  mesh.position.y = 0.16;
   return mesh;
 }
 
@@ -42,140 +71,346 @@ export class FestivalEffects {
   private lastSim: SimulationSnapshot['sim'] | null = null;
   private time = 0;
   private cursor = 0;
-  private readonly count = 240;
+
+  private readonly count = 300;
   private readonly positions = new Float32Array(this.count * 3);
   private readonly velocities = new Float32Array(this.count * 3);
   private readonly life = new Float32Array(this.count);
   private readonly powder: THREE.Points;
+
   private readonly mirror = new THREE.Group();
-  private readonly beam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly beamOuter: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly beamCore: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly previews = new THREE.Group();
-  private readonly kite = new THREE.Group();
-  private readonly ribbon: THREE.Line;
-  private readonly shadow = new THREE.Mesh(new THREE.PlaneGeometry(.34, .34), new THREE.MeshBasicMaterial({ color: 0x26372f, transparent: true, opacity: .24, depthWrite: false }));
+
+  private readonly kitePrimary = new THREE.Group();
+  private readonly kiteCompanion = new THREE.Group();
+  private readonly ribbonPrimary: THREE.Line;
+  private readonly ribbonCompanion: THREE.Line;
+  private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly shadowGlow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly flags: THREE.Mesh[] = [];
+
   private readonly water: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly waveLines: THREE.Mesh[] = [];
   private readonly petals: THREE.InstancedMesh;
-  private readonly ripples = [flatRing(.35, 0xffc457), flatRing(.35, 0xff80b2), flatRing(.35, 0xffd77a)];
-  private readonly harmony = flatRing(.67, 0xffedaa, .055);
+  private readonly ripples = [flatRing(0.36, 0xffc457, 0.032), flatRing(0.36, 0xf43f8e, 0.032), flatRing(0.36, 0x34d399, 0.032)];
+  private readonly harmony = flatRing(0.72, 0xffe484, 0.07);
+  private readonly harmonyHalo = flatRing(0.84, 0xffffff, 0.025);
   private readonly stencil = new THREE.Group();
   private readonly matrix = new THREE.Object3D();
 
   constructor() {
     this.positions.fill(0);
     for (let i = 0; i < this.count; i++) this.positions[i * 3 + 1] = -999;
+
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     const colors = new Float32Array(this.count * 3);
-    for (let i = 0; i < this.count; i++) new THREE.Color(COLORS[i % 4]).toArray(colors, i * 3);
+    for (let i = 0; i < this.count; i++) new THREE.Color(GULAL_PALETTE[i % 4]).toArray(colors, i * 3);
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    this.powder = new THREE.Points(geometry, new THREE.PointsMaterial({ size: .085, vertexColors: true, transparent: true, opacity: .7, depthWrite: false }));
+    this.powder = new THREE.Points(
+      geometry,
+      new THREE.PointsMaterial({ size: 0.13, vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false }),
+    );
     this.powder.frustumCulled = false;
     this.root.add(this.powder);
-    const brass = new THREE.MeshStandardMaterial({ color: 0xc99138, metalness: .65, roughness: .3 });
-    const mirrorFace = new THREE.Mesh(new THREE.CylinderGeometry(.28, .28, .055, 24), brass);
-    mirrorFace.rotation.x = Math.PI / 2;
-    this.mirror.add(mirrorFace);
-    this.mirror.position.set(3, .66, 0);
+
+    // Ornate rotating Diwali brass mirror & glowing prism core
+    const brass = new THREE.MeshStandardMaterial({ color: 0xe2a83e, metalness: 0.6, roughness: 0.25 });
+    const crystal = new THREE.MeshStandardMaterial({
+      color: 0xffe8a3,
+      emissive: 0xffb82e,
+      emissiveIntensity: 0.9,
+      roughness: 0.15,
+    });
+    const mirrorRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 10, 28), brass);
+    const mirrorLens = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 24), crystal);
+    mirrorLens.rotation.x = Math.PI / 2;
+    this.mirror.add(mirrorRim, mirrorLens);
+    this.mirror.position.set(3, 0.78, 0);
     this.root.add(this.mirror);
-    this.beam = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffd16c, transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false }));
-    this.beam.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-    this.beam.frustumCulled = false;
-    this.root.add(this.beam, this.previews);
-    for (const sign of [-1, 1]) for (let j = 1; j <= 18; j++) {
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(.026, 6, 4), new THREE.MeshBasicMaterial({ color: 0xeac777, transparent: true, opacity: .4 }));
-      dot.position.set(3 * (1 - j / 18), .19, sign * (sign === 1 ? 3.9 : 2) * j / 18);
-      this.previews.add(dot);
+
+    // Layered volumetric-feeling lamp beam
+    this.beamOuter = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({ color: 0xffbe3d, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    this.beamOuter.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    this.beamOuter.frustumCulled = false;
+
+    this.beamCore = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshBasicMaterial({ color: 0xfff3b8, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    this.beamCore.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+    this.beamCore.frustumCulled = false;
+    this.root.add(this.beamOuter, this.beamCore, this.previews);
+
+    for (const sign of [-1, 1]) {
+      for (let j = 1; j <= 18; j++) {
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.032, 6, 4),
+          new THREE.MeshBasicMaterial({ color: sign === -1 ? 0xffe07d : 0xf4a261, transparent: true, opacity: 0.55 }),
+        );
+        dot.position.set(3 * (1 - j / 18), 0.2, (sign * (sign === 1 ? 3.85 : 2) * j) / 18);
+        this.previews.add(dot);
+      }
     }
-    const diamond = new THREE.Mesh(new THREE.PlaneGeometry(.48, .48), new THREE.MeshBasicMaterial({ color: COLORS[2], side: THREE.DoubleSide }));
-    diamond.rotation.z = Math.PI / 4;
-    this.kite.add(diamond);
-    this.shadow.rotation.set(-Math.PI / 2, 0, Math.PI / 4); this.shadow.position.y = .16;
-    this.root.add(this.kite, this.shadow);
-    this.ribbon = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(60), 3)), new THREE.LineBasicMaterial({ color: 0xffc36b }));
-    this.ribbon.frustumCulled = false;
-    this.root.add(this.ribbon);
-    for (const x of [-.32, .32]) {
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(.28, .19, 5, 1), new THREE.MeshBasicMaterial({ color: COLORS[2], side: THREE.DoubleSide }));
-      flag.position.set(x, .9, -3);
-      this.flags.push(flag); this.root.add(flag);
+
+    // Twin colorful Sankranti kites + ribbons + projected reflection shadow
+    this.buildKite(this.kitePrimary, 0x2ec7f6, 0xffd166, 0.56);
+    this.buildKite(this.kiteCompanion, 0xf43f8e, 0xfbbf24, 0.34);
+    this.root.add(this.kitePrimary, this.kiteCompanion);
+
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.46),
+      new THREE.MeshBasicMaterial({ color: 0x0f3b4a, transparent: true, opacity: 0.28, depthWrite: false }),
+    );
+    this.shadow.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+    this.shadow.position.y = 0.17;
+
+    this.shadowGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.58, 0.58),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false }),
+    );
+    this.shadowGlow.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+    this.shadowGlow.position.y = 0.165;
+    this.root.add(this.shadow, this.shadowGlow);
+
+    this.ribbonPrimary = new THREE.Line(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(60), 3)),
+      new THREE.LineBasicMaterial({ color: 0xffc857 }),
+    );
+    this.ribbonPrimary.frustumCulled = false;
+
+    this.ribbonCompanion = new THREE.Line(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(60), 3)),
+      new THREE.LineBasicMaterial({ color: 0xf472b6 }),
+    );
+    this.ribbonCompanion.frustumCulled = false;
+    this.root.add(this.ribbonPrimary, this.ribbonCompanion);
+
+    for (const [idx, x] of [-0.34, 0.34].entries()) {
+      const flag = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.32, 0.21, 5, 1),
+        new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x2ec7f6 : 0xffb72b, side: THREE.DoubleSide }),
+      );
+      flag.position.set(x, 0.98, -3);
+      this.flags.push(flag);
+      this.root.add(flag);
     }
-    this.water = new THREE.Mesh(new THREE.PlaneGeometry(.7, 2.9), new THREE.MeshBasicMaterial({ color: 0x53bca6, transparent: true, opacity: .3, depthWrite: false }));
-    this.water.rotation.x = -Math.PI / 2; this.water.position.set(0, .135, 1.6); this.root.add(this.water);
-    this.petals = new THREE.InstancedMesh(new THREE.SphereGeometry(.055, 5, 3), new THREE.MeshBasicMaterial({ color: 0xffb329 }), 64);
-    this.petals.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.petals.frustumCulled = false;
-    this.root.add(this.petals, this.harmony);
-    for (const ripple of this.ripples) { ripple.position.z = 3; this.root.add(ripple); }
+
+    // Lush Onam turquoise water channel + animated wave crests + Pookalam petals
+    this.water = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.8, 2.85),
+      new THREE.MeshBasicMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.38, depthWrite: false }),
+    );
+    this.water.rotation.x = -Math.PI / 2;
+    this.water.position.set(0, 0.15, 1.6);
+    this.root.add(this.water);
+
+    for (let i = 0; i < 6; i++) {
+      const crest = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.56, 0.045),
+        new THREE.MeshBasicMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.5, depthWrite: false }),
+      );
+      crest.rotation.x = -Math.PI / 2;
+      crest.position.set(0, 0.155, 0.5 + i * 0.42);
+      this.waveLines.push(crest);
+      this.root.add(crest);
+    }
+
+    this.petals = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.065, 6, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      96,
+    );
+    for (let i = 0; i < 96; i++) {
+      const c = new THREE.Color([0xfbbf24, 0xf43f8e, 0xfb923c, 0xfef08a][i % 4]);
+      this.petals.setColorAt(i, c);
+    }
+    this.petals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.petals.frustumCulled = false;
+    this.root.add(this.petals, this.harmony, this.harmonyHalo);
+    this.harmony.position.y = 0.18;
+    this.harmonyHalo.position.y = 0.175;
+
+    for (const ripple of this.ripples) {
+      ripple.position.z = 3;
+      this.root.add(ripple);
+    }
+
     for (let j = -3; j <= 3; j++) {
-      const ring = flatRing(.31, j <= 0 ? COLORS[0] : COLORS[1], .018);
-      ring.position.x = j; this.stencil.add(ring);
+      const color = j < 0 ? GULAL_PALETTE[(j + 3) % 4] : j === 0 ? 0xfbbf24 : 0xffb72b;
+      const ring = flatRing(0.35, color, 0.032);
+      ring.position.x = j;
+      ring.position.y = 0.165;
+      this.stencil.add(ring);
     }
     this.root.add(this.stencil);
   }
 
+  private buildKite(group: THREE.Group, bodyColor: number, trimColor: number, size: number): void {
+    const diamond = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({ color: bodyColor, side: THREE.DoubleSide }),
+    );
+    diamond.rotation.z = Math.PI / 4;
+    const inner = new THREE.Mesh(
+      new THREE.PlaneGeometry(size * 0.45, size * 0.45),
+      new THREE.MeshBasicMaterial({ color: trimColor, side: THREE.DoubleSide }),
+    );
+    inner.rotation.z = Math.PI / 4;
+    inner.position.z = 0.01;
+    group.add(diamond, inner);
+  }
+
   private burst(x: number, z: number, amount: number): void {
     for (let j = 0; j < amount; j++) {
-      const i = this.cursor++ % this.count, a = i * 2.39996;
-      this.positions.set([x, .2, z], i * 3);
-      this.velocities.set([Math.cos(a) * .65, .4 + (i % 7) * .1, Math.sin(a) * .65], i * 3);
-      this.life[i] = 1;
+      const i = this.cursor++ % this.count;
+      const a = i * 2.39996;
+      const speed = 0.55 + (i % 5) * 0.16;
+      this.positions.set([x, 0.25, z], i * 3);
+      this.velocities.set([Math.cos(a) * speed, 0.5 + (i % 7) * 0.12, Math.sin(a) * speed], i * 3);
+      this.life[i] = 1.15;
     }
   }
 
   update(s: SimulationSnapshot, dt: number, reduced: boolean, low: boolean): void {
-    dt = frameDelta(dt); if (!reduced && s.phase !== 'paused') this.time += dt;
+    dt = frameDelta(dt);
+    if (!reduced && s.phase !== 'paused') this.time += dt;
     const t = this.time;
+
     if (s.sim !== this.lastSim) {
-      if (this.lastSim && (s.sim.tick < this.lastSim.tick || s.sim.activeRole !== this.lastSim.activeRole)) this.life.fill(0);
-      if (s.phase !== 'rewinding') for (const event of s.sim.events) {
-        if (event.type === 'gate_blocked') {
-          const i = GATES.findIndex(p => p[0] === event.cell[0] && p[1] === event.cell[1]);
-          if (i >= 0) this.pulses[i] = 1;
-        }
-        if (!reduced && (event.type === 'step' || event.type === 'station_entered') && event.role === 'holi') {
-          const p = event.type === 'step' ? event.to : event.cell;
-          this.burst(p[0], p[1], low ? 12 : 32);
+      if (this.lastSim && (s.sim.tick < this.lastSim.tick || s.sim.activeRole !== this.lastSim.activeRole)) {
+        this.life.fill(0);
+      }
+      if (s.phase !== 'rewinding') {
+        for (const event of s.sim.events) {
+          if (event.type === 'gate_blocked') {
+            const i = GATES.findIndex((p) => p[0] === event.cell[0] && p[1] === event.cell[1]);
+            if (i >= 0) this.pulses[i] = 1;
+          }
+          if (!reduced && (event.type === 'step' || event.type === 'station_entered') && event.role === 'holi') {
+            const p = event.type === 'step' ? event.to : event.cell;
+            this.burst(p[0], p[1], low ? 16 : 40);
+          }
         }
       }
-      if (s.phase === 'finale' && this.lastSim?.won !== true && !reduced) this.burst(0, 0, this.count);
+      if (s.phase === 'finale' && this.lastSim?.won !== true && !reduced) {
+        this.burst(0, 0, this.count);
+      }
       this.lastSim = s.sim;
     }
-    this.pulses.forEach((v, i) => { this.pulses[i] = Math.max(0, v - dt * 2); });
+
+    this.pulses.forEach((v, i) => {
+      this.pulses[i] = Math.max(0, v - dt * 2);
+    });
+
     for (let i = 0; i < this.count; i++) {
       this.life[i] -= dt;
-      if (this.life[i] <= 0 || reduced) this.positions[i * 3 + 1] = -999;
-      else for (let k = 0; k < 3; k++) this.positions[i * 3 + k] += this.velocities[i * 3 + k] * dt;
+      if (this.life[i] <= 0 || reduced) {
+        this.positions[i * 3 + 1] = -999;
+      } else {
+        for (let k = 0; k < 3; k++) this.positions[i * 3 + k] += this.velocities[i * 3 + k] * dt;
+      }
     }
     this.powder.geometry.attributes.position.needsUpdate = true;
-    this.mirror.visible = this.beam.visible = this.previews.visible = s.chapter.hasMirror;
+
+    // Diwali mirror + dual-layer light beam
+    this.mirror.visible = this.beamOuter.visible = this.beamCore.visible = this.previews.visible = s.chapter.hasMirror;
     const north = s.sim.mirrorDirection === 'north';
-    this.mirror.rotation.y += ((north ? -.8 : .8) - this.mirror.rotation.y) * (reduced ? 1 : Math.min(1, dt * 10));
-    const z = north ? -2 : 3.9;
-    (this.beam.geometry.attributes.position.array as Float32Array).set([3, .57, 0, -.4, .17, z, .4, .17, z]);
-    this.beam.geometry.attributes.position.needsUpdate = true;
-    this.beam.material.opacity = s.sim.actors.diwali?.atStation ? .28 : .1;
-    this.kite.visible = this.ribbon.visible = this.shadow.visible = s.chapter.roles.includes('sankranti');
-    this.kite.position.set(.35 + Math.sin(t) * .14, 1.8 + Math.sin(t * 1.7) * .08, -2.4);
-    const ribbon = this.ribbon.geometry.attributes.position;
-    for (let i = 0; i < 20; i++) ribbon.setXYZ(i, this.kite.position.x + Math.sin(t * 3 - i * .5) * i * .012, 1.8 - i * .035, -2.4 + i * .04);
-    ribbon.needsUpdate = true;
-    this.shadow.position.z = s.sim.kiteLine === 'long' ? 2 : .8;
-    this.shadow.scale.set(.7, s.sim.kiteLine === 'long' ? 2 : 1, 1);
-    this.flags.forEach((flag, i) => { flag.visible = s.chapter.hasKiteLine; flag.rotation.y = Math.sin(t * 4 + i) * .5; });
-    this.water.visible = this.petals.visible = s.chapter.roles.includes('onam');
-    this.water.material.opacity = .24 + Math.sin(t * 2) * .06;
-    for (let i = 0; i < 64; i++) {
-      const a = i * 2.39996, r = .13 + (i % 8) * .045;
-      this.matrix.position.set(Math.cos(a + t * .08) * r, .17, 3 + Math.sin(a + t * .08) * r);
-      this.matrix.scale.set(1, .25, 1.6); this.matrix.rotation.y = a; this.matrix.updateMatrix(); this.petals.setMatrixAt(i, this.matrix.matrix);
+    this.mirror.rotation.y +=
+      ((north ? -0.78 : 0.78) - this.mirror.rotation.y) * (reduced ? 1 : Math.min(1, dt * 10));
+    const z = north ? -2 : 3.85;
+    (this.beamOuter.geometry.attributes.position.array as Float32Array).set([3, 0.65, 0, -0.5, 0.18, z, 0.5, 0.18, z]);
+    (this.beamCore.geometry.attributes.position.array as Float32Array).set([3, 0.65, 0, -0.2, 0.19, z, 0.2, 0.19, z]);
+    this.beamOuter.geometry.attributes.position.needsUpdate = true;
+    this.beamCore.geometry.attributes.position.needsUpdate = true;
+    const lit = s.sim.actors.diwali?.atStation === true;
+    this.beamOuter.material.opacity = lit ? 0.34 : 0.11;
+    this.beamCore.material.opacity = lit ? 0.44 : 0.14;
+
+    // Sankranti kites + wind ribbons + projected shadow
+    const hasKite = s.chapter.roles.includes('sankranti');
+    this.kitePrimary.visible = this.ribbonPrimary.visible = this.shadow.visible = this.shadowGlow.visible = hasKite;
+    this.kiteCompanion.visible = this.ribbonCompanion.visible = hasKite && s.chapter.hasKiteLine;
+
+    this.kitePrimary.position.set(0.36 + Math.sin(t * 1.1) * 0.18, 1.9 + Math.sin(t * 1.7) * 0.1, -2.45);
+    this.kitePrimary.rotation.z = Math.sin(t * 1.5) * 0.12;
+    this.kiteCompanion.position.set(-0.48 + Math.cos(t * 0.9) * 0.14, 1.65 + Math.cos(t * 1.4) * 0.08, -2.7);
+    this.kiteCompanion.rotation.z = -Math.sin(t * 1.3) * 0.14;
+
+    const r1 = this.ribbonPrimary.geometry.attributes.position;
+    const r2 = this.ribbonCompanion.geometry.attributes.position;
+    for (let i = 0; i < 20; i++) {
+      r1.setXYZ(
+        i,
+        this.kitePrimary.position.x + Math.sin(t * 3 - i * 0.48) * i * 0.015,
+        this.kitePrimary.position.y - i * 0.036,
+        this.kitePrimary.position.z + i * 0.042,
+      );
+      r2.setXYZ(
+        i,
+        this.kiteCompanion.position.x + Math.cos(t * 2.6 - i * 0.45) * i * 0.013,
+        this.kiteCompanion.position.y - i * 0.03,
+        this.kiteCompanion.position.z + i * 0.035,
+      );
     }
-    this.petals.count = low ? 32 : 64; this.petals.instanceMatrix.needsUpdate = true;
-    this.ripples.forEach((ring, i) => {
-      const p = reduced ? i / 3 : (t * .4 + i / 3) % 1;
-      ring.visible = s.sim.actors.onam?.atStation === true;
-      ring.scale.setScalar(1 + p * 2); ring.material.opacity = (1 - p) * .65;
+    r1.needsUpdate = true;
+    r2.needsUpdate = true;
+
+    const longLine = s.sim.kiteLine === 'long';
+    this.shadow.position.z = longLine ? 2 : 0.8;
+    this.shadow.scale.set(0.85, longLine ? 2.15 : 1.0, 1);
+    this.shadowGlow.position.z = this.shadow.position.z;
+    this.shadowGlow.scale.copy(this.shadow.scale);
+    this.shadowGlow.material.opacity = longLine ? 0.34 : 0.12;
+
+    this.flags.forEach((flag, i) => {
+      flag.visible = s.chapter.hasKiteLine;
+      flag.rotation.y = Math.sin(t * 4.5 + i * 1.1) * 0.55;
     });
-    this.harmony.geometry.setDrawRange(0, Math.floor(clamp(s.sim.heldWinTicks / 120) * 64) * 6);
-    this.stencil.children.forEach((child, i) => { child.visible = i < 4 ? s.sim.actors.holi?.atStation === true : s.sim.eastGateOpen; });
+
+    // Onam water strip + wave crests + Pookalam petals + ripples
+    const hasOnam = s.chapter.roles.includes('onam');
+    this.water.visible = this.petals.visible = hasOnam;
+    this.water.material.opacity = 0.32 + Math.sin(t * 2.2) * 0.06;
+    this.waveLines.forEach((crest, i) => {
+      crest.visible = hasOnam;
+      const offset = (t * 0.4 + i / 6) % 1;
+      crest.position.z = 0.35 + offset * 2.55;
+      (crest.material as THREE.MeshBasicMaterial).opacity = Math.sin(offset * Math.PI) * 0.48;
+    });
+
+    for (let i = 0; i < 96; i++) {
+      const a = i * 2.39996;
+      const r = 0.14 + (i % 8) * 0.045;
+      this.matrix.position.set(Math.cos(a + t * 0.1) * r, 0.19, 3 + Math.sin(a + t * 0.1) * r);
+      this.matrix.scale.set(1, 0.25, 1.65);
+      this.matrix.rotation.y = a;
+      this.matrix.updateMatrix();
+      this.petals.setMatrixAt(i, this.matrix.matrix);
+    }
+    this.petals.count = low ? 48 : 96;
+    this.petals.instanceMatrix.needsUpdate = true;
+
+    this.ripples.forEach((ring, i) => {
+      const p = reduced ? i / 3 : (t * 0.45 + i / 3) % 1;
+      ring.visible = s.sim.actors.onam?.atStation === true;
+      ring.scale.setScalar(1 + p * 2.15);
+      ring.material.opacity = (1 - p) * 0.72;
+    });
+
+    // 2-second Harmony chakra ring
+    const ratio = clamp(s.sim.heldWinTicks / 120);
+    this.harmony.geometry.setDrawRange(0, Math.floor(ratio * 64) * 6);
+    this.harmonyHalo.geometry.setDrawRange(0, Math.floor(ratio * 64) * 6);
+
+    // Holi stencil & crossing glow
+    this.stencil.children.forEach((child, i) => {
+      child.visible = i < 4 ? s.sim.actors.holi?.atStation === true : s.sim.eastGateOpen;
+    });
   }
 }

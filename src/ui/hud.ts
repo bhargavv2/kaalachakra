@@ -1,6 +1,7 @@
 import { GameController } from "../game/controller.ts";
 import { CHAPTER_IDS, CHAPTERS, ROLE_METADATA } from "../game/levels.ts";
 import {
+  SLOTS_PER_TAKE,
   TOTAL_TICKS,
   WIN_HOLD_TICKS,
   type ChapterId,
@@ -78,12 +79,11 @@ export class GameHUD {
   private title(): string {
     return `<section class="sheet title-sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title"><div class="crest">${icon("crest")}</div><p class="eyebrow">A courtyard outside time</p><h1 id="overlay-title">KAALACHAKRA</h1><p class="subtitle">Four festival echoes. One courtyard of memory.</p><div class="chapters" aria-label="Choose a chapter">${CHAPTER_IDS.map(
       (id) => {
-        const locked = id > this.snapshot.progress.highestUnlockedChapter;
         const done = this.snapshot.progress.completedChapters.includes(id);
         return button(
           `chapter-${id}`,
-          `<span>${CHAPTERS[id].title}</span><small>${locked ? "Locked · complete the previous chapter" : done ? "Complete · revisit this memory" : "Unlocked · ready to explore"}</small>`,
-          `class="chapter-card" aria-pressed="${this.selected === id}" ${locked ? "disabled" : ""}`,
+          `<span>${CHAPTERS[id].title}</span><small>${done ? "Complete · replay anytime" : `${CHAPTERS[id].roles.length} echoes · ready to play`}</small>`,
+          `class="chapter-card" aria-pressed="${this.selected === id}"`,
         );
       },
     ).join(
@@ -94,13 +94,14 @@ export class GameHUD {
   private play(): string {
     const { chapter, sim, sealedTapes } = this.snapshot;
     const role = ROLE_METADATA[sim.activeRole];
+    const totalSeconds = Math.round(TOTAL_TICKS / 60);
     const interaction =
       sim.activeRole === "diwali" && chapter.hasMirror
         ? "Rotate Mirror (E)"
         : sim.activeRole === "sankranti" && chapter.hasKiteLine
           ? "Extend Kite (E)"
           : "";
-    return `<div class="play-hud"><header class="top-bar glass"><div class="identity"><span class="chapter-badge">Chapter ${["", "I", "II", "III"][chapter.id]}</span><span class="role-pill" style="--role:${role.palette.primary}"><i></i>${icon(sim.activeRole)}<span>You • ${role.name}</span></span></div><p class="instruction" role="status" aria-live="polite"></p><div class="utilities"><span class="timer" aria-label="Time remaining">15.0s</span>${button("mute", "Mute <kbd>M</kbd>", `aria-label="Mute" aria-pressed="${this.snapshot.muted}"`)}${button("pause", "Pause <kbd>Esc</kbd>", 'aria-label="Pause"')}</div></header><section class="timeline glass" aria-label="15-second take timeline"><div class="timeline-label"><span>0s</span><span class="take-label">Your path becomes a memory</span><span>15s</span></div><div class="time-track" role="progressbar" aria-label="Elapsed take time" aria-valuemin="0" aria-valuemax="15"><div class="time-fill"></div></div><div class="echoes">${sealedTapes.map((tape) => `<div class="echo-row" style="--role:${ROLE_METADATA[tape.role].palette.primary}"><span>${ROLE_METADATA[tape.role].name}</span><div class="echo-track">${tape.arrivalSlot === null ? "" : `<i style="left:${(tape.arrivalSlot / 90) * 100}%" title="Arrives at ${(tape.arrivalSlot / 6).toFixed(1)}s"></i>`}</div><span>Sealed</span></div>`).join("")}</div><div class="harmony" hidden><span>Hold harmony...</span><progress max="120" value="0" aria-label="Two-second harmony hold"></progress></div></section><footer class="control-dock"><div class="dpad glass" aria-label="Movement controls">${(["U", "L", "D", "R"] as Direction[]).map((d, i) => button(`move-${d}`, `<span>${["↑", "←", "↓", "→"][i]}</span><kbd>${["W", "A", "S", "D"][i]}</kbd>`, `class="direction dir-${d}" data-direction="${d}" aria-label="${["Up", "Left", "Down", "Right"][i]}"`)).join("")}${button("wait", "Wait <kbd>.</kbd>", 'class="wait"')}</div><div class="actions glass">${button("seal", "Seal Echo <kbd>Space</kbd>", 'class="seal primary" aria-label="Seal Echo (Space)"')}${interaction ? button("interact", interaction, 'class="interact"') : ""}<div class="secondary-actions">${button("undo", "Undo <kbd>Backspace</kbd>", `aria-label="Undo (Backspace)" ${sealedTapes.length ? "" : "disabled"}`)}${button("restart", "Restart <kbd>R</kbd>", 'aria-label="Restart (R)"')}</div></div></footer></div>`;
+    return `<div class="play-hud"><header class="top-bar glass"><div class="identity"><span class="chapter-badge">Chapter ${["", "I", "II", "III"][chapter.id]}</span><span class="role-pill" style="--role:${role.palette.primary}"><i></i>${icon(sim.activeRole)}<span>You • ${role.name}</span></span></div><p class="instruction" role="status" aria-live="polite"></p><div class="utilities"><span class="timer" aria-label="Time remaining">${totalSeconds.toFixed(1)}s</span>${button("mute", "Mute <kbd>M</kbd>", `aria-label="Mute" aria-pressed="${this.snapshot.muted}"`)}${button("pause", "Pause <kbd>Esc</kbd>", 'aria-label="Pause"')}</div></header><section class="timeline glass" aria-label="${totalSeconds}-second take timeline"><div class="timeline-label"><span>0s</span><span class="take-label">Your path becomes a memory</span><span>${totalSeconds}s</span></div><div class="time-track" role="progressbar" aria-label="Elapsed take time" aria-valuemin="0" aria-valuemax="${totalSeconds}"><div class="time-fill"></div></div><div class="echoes">${sealedTapes.map((tape) => `<div class="echo-row" style="--role:${ROLE_METADATA[tape.role].palette.primary}"><span>${ROLE_METADATA[tape.role].name}</span><div class="echo-track">${tape.arrivalSlot === null ? "" : `<i style="left:${(tape.arrivalSlot / SLOTS_PER_TAKE) * 100}%" title="Arrives at ${(tape.arrivalSlot / 6).toFixed(1)}s"></i>`}</div><span>Sealed</span></div>`).join("")}</div><div class="harmony" hidden><span>Hold harmony...</span><progress max="120" value="0" aria-label="Two-second harmony hold"></progress></div></section><footer class="control-dock"><div class="dpad glass" aria-label="Movement controls">${(["U", "L", "D", "R"] as Direction[]).map((d, i) => button(`move-${d}`, `<span>${["↑", "←", "↓", "→"][i]}</span><kbd>${["W", "A", "S", "D"][i]}</kbd>`, `class="direction dir-${d}" data-direction="${d}" aria-label="${["Up", "Left", "Down", "Right"][i]}"`)).join("")}${button("wait", "Wait <kbd>.</kbd>", 'class="wait"')}</div><div class="actions glass">${button("seal", "Seal Echo <kbd>Space</kbd>", 'class="seal primary" aria-label="Seal Echo (Space)"')}${interaction ? button("interact", interaction, 'class="interact"') : ""}<div class="secondary-actions">${button("undo", "Undo <kbd>Backspace</kbd>", `aria-label="Undo (Backspace)" ${sealedTapes.length ? "" : "disabled"}`)}${button("restart", "Restart <kbd>R</kbd>", 'aria-label="Restart (R)"')}</div></div></footer></div>`;
   }
 
   private modal(): string {
@@ -239,9 +240,10 @@ export class GameHUD {
       }
     }
     if (!playing) return;
-    const elapsed = Math.min(15, s.sim.tick / 60);
+    const totalSeconds = TOTAL_TICKS / 60;
+    const elapsed = Math.min(totalSeconds, s.sim.tick / 60);
     this.element.querySelector(".timer")!.textContent =
-      `${(15 - elapsed).toFixed(1)}s`;
+      `${(totalSeconds - elapsed).toFixed(1)}s`;
     const instruction = this.element.querySelector(".instruction")!;
     const hint = this.instruction();
     if (instruction.textContent !== hint) instruction.textContent = hint;
