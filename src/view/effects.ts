@@ -313,32 +313,62 @@ export class FestivalEffects {
     }
     this.root.add(this.stencil);
 
-    // Pre-allocate 8 floating 3D festival relic pools (2 per role)
+    // Pre-allocate 8 high-contrast, luminous 3D festival collectible tokens (2 per role)
+    const tokenColors = [0xff1e8a, 0xffa600, 0x00d4ff, 0x00e68a];
     ROLES.forEach((role, rIdx) => {
       for (let idx = 0; idx < 2; idx++) {
         const g = new THREE.Group();
-        const col = COLORS[rIdx];
-        const ring = flatRing(0.28, col, 0.035);
-        ring.position.y = 0.17;
+        const col = tokenColors[rIdx];
+
+        // Dark obsidian contrast pad so tokens stand out vividly on warm cream tiles
+        const pad = new THREE.Mesh(
+          new THREE.CircleGeometry(0.35, 24),
+          new THREE.MeshBasicMaterial({ color: 0x181224, transparent: true, opacity: 0.85, depthWrite: false }),
+        );
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.y = 0.162;
+
+        const ring = flatRing(0.36, 0xffe885, 0.055);
+        ring.position.y = 0.172;
+
+        const innerRing = flatRing(0.24, col, 0.04);
+        innerRing.position.y = 0.176;
+
         const orb = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.18, 0),
+          new THREE.OctahedronGeometry(0.23, 0),
           new THREE.MeshStandardMaterial({
             color: col,
             emissive: col,
-            emissiveIntensity: 0.75,
-            roughness: 0.25,
+            emissiveIntensity: 1.45,
+            roughness: 0.18,
+            metalness: 0.15,
           }),
         );
-        orb.position.y = 0.48;
+        orb.position.y = 0.56;
         orb.name = 'orb';
+
         const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(0.23, 0.025, 6, 20),
-          new THREE.MeshBasicMaterial({ color: 0xffe896 }),
+          new THREE.TorusGeometry(0.3, 0.032, 8, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfff3b0 }),
         );
-        halo.position.y = 0.48;
+        halo.position.y = 0.56;
         halo.rotation.x = Math.PI / 3;
         halo.name = 'halo';
-        g.add(ring, orb, halo);
+
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.18, 0.72, 12, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: col,
+            transparent: true,
+            opacity: 0.28,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        beam.position.y = 0.52;
+        beam.name = 'beam';
+
+        g.add(pad, ring, innerRing, beam, orb, halo);
         g.visible = false;
         this.relicMeshes.push({ role, idx, mesh: g });
         this.relicGroup.add(g);

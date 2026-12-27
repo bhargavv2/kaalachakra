@@ -159,15 +159,19 @@ export class Fallback2DRenderer implements CourtyardRenderer {
       if (onCross) this.ellipse(x, z, 0.4, 0.4, '#e2b15b', true);
     }
 
-    // Active role uncollected festival offerings
+    // Active role uncollected festival offerings (high-contrast tokens)
     const activeRole = s.sim.activeRole;
     const activeRelics = s.chapter.relics[activeRole] ?? [];
     const collected = s.sim.actors[activeRole]?.collectedRelics ?? [];
-    const activeInk = INKS[ROLES.indexOf(activeRole)];
+    const tokenInks = ['#ff1e8a', '#ffa600', '#00d4ff', '#00e68a'];
+    const activeInk = tokenInks[ROLES.indexOf(activeRole)];
     for (const relic of activeRelics) {
       if (!collected.some((r) => sameGridPos(r, relic))) {
-        this.ellipse(relic[0], relic[1], 0.28, 0.28, activeInk, true);
-        this.ellipse(relic[0], relic[1] - 0.08, 0.18, 0.18, activeInk);
+        this.ellipse(relic[0], relic[1], 0.34, 0.34, '#181224');
+        c.lineWidth = 0.05;
+        this.ellipse(relic[0], relic[1], 0.34, 0.34, '#ffe885', true);
+        this.ellipse(relic[0], relic[1] - 0.08, 0.22, 0.22, activeInk);
+        this.ellipse(relic[0] - 0.05, relic[1] - 0.13, 0.07, 0.07, '#fff9db');
       }
     }
 
