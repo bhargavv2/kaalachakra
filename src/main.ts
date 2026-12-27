@@ -3,6 +3,7 @@ import "./ui/styles.css";
 import { SoundEngine } from "./audio/soundEngine.ts";
 import { GameController } from "./game/controller.ts";
 import { GameHUD } from "./ui/hud.ts";
+import { Backdrop3D } from "./view/backdrop3d.ts";
 import { createCourtyardRenderer } from "./view/index.ts";
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -11,12 +12,13 @@ if (!app) throw new Error("KAALACHAKRA requires an #app mount point.");
 const backdrop = document.createElement("div");
 backdrop.className = "festival-backdrop";
 backdrop.setAttribute("aria-hidden", "true");
-backdrop.innerHTML = (["holi", "diwali", "sankranti", "onam"] as const)
-  .map(
-    (role) =>
-      `<div class="bg-layer bg-${role}" style="background-image:url('./backgrounds/${role}.jpg')"></div>`,
-  )
-  .join("") + '<div class="bg-scrim"></div>';
+backdrop.innerHTML =
+  (["holi", "diwali", "sankranti", "onam"] as const)
+    .map(
+      (role) =>
+        `<div class="bg-layer bg-${role}" style="background-image:url('./backgrounds/${role}.jpg')"></div>`,
+    )
+    .join("") + '<div class="bg-scrim"></div>';
 app.append(backdrop);
 
 const stage = document.createElement("div");
@@ -37,6 +39,15 @@ let snapshot = controller.getSnapshot();
 let lowQuality = false;
 let titleVisible = snapshot.phase === "title";
 let disposed = false;
+
+const backdrop3d = new Backdrop3D(backdrop, {
+  lowQuality,
+  reducedMotion: snapshot.reducedMotion || motionPreference.matches,
+});
+if (backdrop3d.active) {
+  backdrop.dataset.mode3d = "true";
+}
+
 const renderer = createCourtyardRenderer(stage, {
   lowQuality,
   reducedMotion: snapshot.reducedMotion || motionPreference.matches,
@@ -49,11 +60,14 @@ if (renderer.mode === "canvas2d") {
   app.append(notice);
 }
 
-const updateQuality = (): void =>
-  renderer.setQuality({
+const updateQuality = (): void => {
+  const opts = {
     lowQuality,
     reducedMotion: snapshot.reducedMotion || motionPreference.matches,
-  });
+  };
+  renderer.setQuality(opts);
+  backdrop3d.setQuality(opts);
+};
 const hud = new GameHUD(app, controller, {
   onQualityChange(value) {
     lowQuality = value;
@@ -73,12 +87,21 @@ const unsubscribe = controller.subscribe((next) => {
 const resize = (): void => {
   const { width, height } = stage.getBoundingClientRect();
   if (width > 0 && height > 0) renderer.resize(width, height);
+  backdrop3d.resize(window.innerWidth, window.innerHeight);
 };
 const observer = new ResizeObserver(resize);
 observer.observe(stage);
 window.addEventListener("resize", resize);
 motionPreference.addEventListener("change", updateQuality);
 resize();
+
+const onPointerMove = (event: PointerEvent): void => {
+  if (!backdrop3d.active || window.innerWidth === 0 || window.innerHeight === 0) return;
+  const nx = (event.clientX / window.innerWidth) * 2 - 1;
+  const ny = (event.clientY / window.innerHeight) * 2 - 1;
+  backdrop3d.onPointerMove(nx, ny);
+};
+window.addEventListener("pointermove", onPointerMove, { passive: true });
 
 // Route gameplay shortcuts only while the courtyard is active. Native controls
 // retain Space, arrows, and Enter for keyboard navigation in every overlay.
@@ -144,6 +167,12 @@ const frame = (timestamp: number): void => {
       ? 0
       : Math.min(0.1, Math.max(0, (timestamp - lastTimestamp) / 1000));
   lastTimestamp = timestamp;
+  backdrop3d.update(
+    snapshot.phase,
+    snapshot.sim.activeRole,
+    titleVisible || hud.isTitleVisible,
+    dt,
+  );
   renderer.update(snapshot, dt);
   frameId = requestAnimationFrame(frame);
 };
@@ -155,6 +184,7 @@ function destroy(): void {
   cancelAnimationFrame(frameId);
   observer.disconnect();
   window.removeEventListener("resize", resize);
+  window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("keydown", onKeyDown);
   window.removeEventListener("pagehide", onPageHide);
   motionPreference.removeEventListener("change", updateQuality);
@@ -163,6 +193,7 @@ function destroy(): void {
   unsubscribe();
   hud.destroy();
   controller.destroy();
+  backdrop3d.dispose();
   renderer.dispose();
   app?.replaceChildren();
 }

@@ -108,6 +108,17 @@ p {
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  perspective: 1100px;
+}
+.festival-backdrop[data-mode3d="true"] .bg-layer {
+  display: none;
+}
+.backdrop-3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .bg-layer {
   position: absolute;
@@ -115,29 +126,30 @@ p {
   background-size: cover;
   background-position: center;
   opacity: 0;
-  transform: scale(1.04);
+  transform: scale(1.06) rotateX(4deg);
   transition: opacity 0.65s ease, transform 0.8s ease;
 }
 .bg-scrim {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: radial-gradient(
     ellipse at 50% 45%,
-    rgba(16, 15, 28, 0.34) 0%,
-    rgba(14, 13, 24, 0.72) 78%,
-    rgba(10, 10, 18, 0.86) 100%
+    rgba(16, 15, 28, 0.16) 0%,
+    rgba(14, 13, 24, 0.44) 75%,
+    rgba(10, 10, 18, 0.68) 100%
   );
 }
 #app[data-bg-mode="holi"] .bg-holi,
 #app[data-bg-mode="diwali"] .bg-diwali,
 #app[data-bg-mode="sankranti"] .bg-sankranti,
 #app[data-bg-mode="onam"] .bg-onam {
-  opacity: 0.92;
-  transform: scale(1);
+  opacity: 0.94;
+  transform: perspective(1100px) rotateX(2deg) scale(1.02);
 }
 #app[data-bg-mode="quad"] .bg-layer {
-  opacity: 0.78;
-  transform: scale(1);
+  opacity: 0.84;
+  transform: perspective(1100px) rotateY(4deg) scale(1);
 }
 #app[data-bg-mode="quad"] .bg-holi {
   clip-path: polygon(0 0, 50% 0, 50% 50%, 0 50%);
