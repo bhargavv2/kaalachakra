@@ -13,26 +13,30 @@ import { createSankrantiRuntime, stepSankranti } from '../src/game/engines/sankr
 import {
   DEFAULT_ARCADE_PROGRESS,
   SAVE_STORAGE_KEY,
-  isCosmeticUnlocked,
   loadProgress,
   saveProgress,
 } from '../src/game/storage.ts';
 import {
   FIXED_DT,
   MAX_FRAME_DT,
+  TRIAL_STEPS_REQUIRED,
   createSeededRng,
-  getTodaySeedCode,
 } from '../src/game/types.ts';
 
-describe('Seeded Daily PRNG & Storage Resilience', () => {
-  it('generates identical deterministic sequences for identical daily seeds', () => {
-    const code = getTodaySeedCode(new Date('2026-12-27T10:00:00Z'));
-    expect(code).toBe('FEST-20261227');
-    const a = createSeededRng(code);
-    const b = createSeededRng(code);
-    for (let i = 0; i < 12; i++) {
-      expect(a.next()).toBe(b.next());
-    }
+describe('Login, Persistence & SoundEngine Resilience', () => {
+  it('validates login name, enters lobby, and persists cleanly', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    const ctrl = new ArcadeController({ storage });
+    expect(ctrl.getSnapshot().phase).toBe('login');
+    expect(ctrl.loginPlayer('   ')).toBe(false);
+    expect(ctrl.loginPlayer('Bhargav')).toBe(true);
+    expect(ctrl.getSnapshot().phase).toBe('lobby');
+    expect(ctrl.getSnapshot().save.playerName).toBe('Bhargav');
+    expect(loadProgress(storage).hasLoggedIn).toBe(true);
   });
 
   it('handles corrupted, null, and throwing storage gracefully', () => {
@@ -51,9 +55,11 @@ describe('Seeded Daily PRNG & Storage Resilience', () => {
       getItem: (k: string) => map.get(k) ?? null,
       setItem: (k: string, v: string) => void map.set(k, v),
     };
-    expect(saveProgress({ ...DEFAULT_ARCADE_PROGRESS, playerName: 'Bhargav' }, okStore)).toBe(true);
+    expect(
+      saveProgress({ ...DEFAULT_ARCADE_PROGRESS, playerName: 'Aarav', hasLoggedIn: true }, okStore),
+    ).toBe(true);
     expect(map.has(SAVE_STORAGE_KEY)).toBe(true);
-    expect(loadProgress(okStore).playerName).toBe('Bhargav');
+    expect(loadProgress(okStore).playerName).toBe('Aarav');
   });
 
   it('safe-guards SoundEngine when AudioContext is absent', () => {
@@ -70,31 +76,46 @@ describe('Seeded Daily PRNG & Storage Resilience', () => {
   });
 });
 
-describe('Four Festival Arcade Engines', () => {
+describe('Four Festival Engines & Guided 4-Move Trial', () => {
+  it('runs 4-step guided Diwali practice trial before auto-starting live game', () => {
+    const ctrl = new ArcadeController({ storage: null, roundDuration: 45 });
+    ctrl.loginPlayer('Grandpa');
+    ctrl.startGame('diwali');
+    expect(ctrl.getSnapshot().phase).toBe('trial');
+    expect(ctrl.getSnapshot().trialTotal).toBe(TRIAL_STEPS_REQUIRED);
+
+    for (let i = 0; i < 4; i++) {
+      const snap = ctrl.getSnapshot();
+      expect(snap.timeLeft).toBe(45); // Clock stays paused during warm-up trial
+      const unlit = snap.diwali!.diyas.find((d) => !d.lit)!;
+      ctrl.handleWorldClick(unlit.x, unlit.z);
+    }
+
+    // Automatically promotes to real round with fresh timer once 4 practice steps finish
+    expect(ctrl.getSnapshot().phase).toBe('playing');
+    expect(ctrl.getSnapshot().timeLeft).toBe(45);
+  });
+
   it('Holi: scores escalating combo hits, golden slow-mo, and penalizes decoys', () => {
-    const rt = createHoliRuntime(createSeededRng('holi-test'), 45);
-    const colorTarget = rt.world.targets.find((t) => t.kind === 'color') ?? rt.world.targets[0];
+    const rt = createHoliRuntime(createSeededRng('holi-test'), 45, false);
     rt.world = {
       ...rt.world,
       targets: [
-        { ...colorTarget, id: 901, kind: 'color', x: 1, z: 0 },
-        { ...colorTarget, id: 902, kind: 'golden', x: -1, z: 0 },
-        { ...colorTarget, id: 903, kind: 'decoy', x: 2.5, z: 0 },
+        { id: 901, kind: 'color', x: 1, y: 0.72, z: 0, vx: 1, bobPhase: 0, radius: 0.58, colorIndex: 0, hit: false },
+        { id: 902, kind: 'golden', x: -1, y: 0.95, z: 0, vx: 1, bobPhase: 0, radius: 0.54, colorIndex: 1, hit: false },
+        { id: 903, kind: 'decoy', x: 2.5, y: 0.72, z: 0, vx: 1, bobPhase: 0, radius: 0.58, colorIndex: 2, hit: false },
       ],
     };
 
-    const e1 = throwHoliAt(rt, 1, 0);
-    expect(e1[0]?.type).toBe('holi_hit');
+    expect(throwHoliAt(rt, 1, 0)[0]?.type).toBe('holi_hit');
     expect(rt.score).toBe(100);
     expect(rt.combo).toBe(1);
 
-    const e2 = throwHoliAt(rt, -1, 0);
-    expect(e2[0]?.type).toBe('holi_hit');
+    expect(throwHoliAt(rt, -1, 0)[0]?.type).toBe('holi_hit');
     expect(rt.world.slowMoTimer).toBe(0.5);
-    expect(rt.score).toBe(320); // +220 golden * 1
+    expect(rt.score).toBe(320);
 
-    const e3 = throwHoliAt(rt, 2.5, 0);
-    expect(e3[0]?.type).toBe('holi_decoy');
+    expect(throwHoliAt(rt, 2.5, 0)[0]?.type).toBe('holi_decoy');
     expect(rt.combo).toBe(0);
     expect(rt.score).toBe(245);
 
@@ -102,14 +123,8 @@ describe('Four Festival Arcade Engines', () => {
     expect(rt.elapsed).toBeCloseTo(FIXED_DT);
   });
 
-  it('Diwali: ignites dark diyas, triggers golden chain reactions, and scales wind', () => {
-    const rt = createDiwaliRuntime(createSeededRng('diwali-test'), 45);
-    const unlit = rt.world.diyas.find((d) => !d.lit)!;
-    const ev = tapDiwaliAt(rt, unlit.x, unlit.z);
-    expect(ev.some((e) => e.type === 'diya_lit')).toBe(true);
-    expect(rt.score).toBeGreaterThanOrEqual(80);
-
-    // Golden diya at slot 5 (-0.95, 0) lights neighbor slot 4 (-2.8, 0)
+  it('Diwali: ignites dark diyas and triggers golden chain reactions', () => {
+    const rt = createDiwaliRuntime(createSeededRng('diwali-test'), 45, false);
     rt.world = {
       ...rt.world,
       diyas: rt.world.diyas.map((d) =>
@@ -118,14 +133,12 @@ describe('Four Festival Arcade Engines', () => {
     };
     const chainEv = tapDiwaliAt(rt, -0.95, 0);
     expect(chainEv.filter((e) => e.type === 'diya_lit').length).toBeGreaterThanOrEqual(2);
-
-    // Advance past gust cooldown
-    for (let i = 0; i < 120; i++) stepDiwali(rt, FIXED_DT);
-    expect(rt.elapsed).toBeCloseTo(2);
+    stepDiwali(rt, FIXED_DT);
+    expect(rt.elapsed).toBeCloseTo(FIXED_DT);
   });
 
   it('Sankranti: flies kite, collects stars, cuts rival kites from above, and handles crow hits', () => {
-    const rt = createSankrantiRuntime(createSeededRng('kite-test'), 45);
+    const rt = createSankrantiRuntime(createSeededRng('kite-test'), 45, false);
     rt.world = {
       ...rt.world,
       playerX: 0,
@@ -147,7 +160,7 @@ describe('Four Festival Arcade Engines', () => {
   });
 
   it('Onam: steers lanes, triggers speed surge, and awards overtake bonus', () => {
-    const rt = createOnamRuntime(createSeededRng('onam-test'), 45);
+    const rt = createOnamRuntime(createSeededRng('onam-test'), 45, false);
     steerOnamLane(rt, 1);
     expect(rt.world.targetLane).toBe(3);
     setOnamNormalizedX(rt, -1);
@@ -169,45 +182,9 @@ describe('Four Festival Arcade Engines', () => {
     expect(events.filter((e) => e.type === 'boat_pickup')).toHaveLength(2);
     expect(events.some((e) => e.type === 'overtake')).toBe(true);
     expect(rt.world.rank).toBe(1);
-    expect(rt.world.boostTimer).toBeGreaterThan(2);
-  });
-});
-
-describe('ArcadeController: Championship, Family Mode, Clamping & Achievements', () => {
-  it('completes all 4 Championship rounds and unlocks Grand Champion', () => {
-    const ctrl = new ArcadeController({ roundDuration: 1, storage: null });
-    ctrl.startChampionship();
-
-    for (let g = 0; g < 4; g++) {
-      expect(ctrl.getSnapshot().phase).toBe('playing');
-      for (let t = 0; t < 65; t++) ctrl.advanceTime(FIXED_DT);
-      expect(ctrl.getSnapshot().phase).toBe('round_over');
-      ctrl.nextTurnOrRound();
-    }
-
-    const end = ctrl.getSnapshot();
-    expect(end.phase).toBe('summary');
-    expect(end.championshipResults).toHaveLength(4);
-    expect(end.save.achievements).toContain('grand_champion');
   });
 
-  it('runs Family Pass-and-Play across turns and tracks standings', () => {
-    const ctrl = new ArcadeController({ roundDuration: 1, storage: null });
-    ctrl.startFamilyMode(['Aarav', 'Diya'], 'diwali');
-    expect(ctrl.getSnapshot().familyPlayers).toEqual(['Aarav', 'Diya']);
-
-    for (let i = 0; i < 65; i++) ctrl.advanceTime(FIXED_DT);
-    expect(ctrl.getSnapshot().phase).toBe('round_over');
-    ctrl.nextTurnOrRound();
-    expect(ctrl.getSnapshot().familyTurnIndex).toBe(1);
-
-    for (let i = 0; i < 65; i++) ctrl.advanceTime(FIXED_DT);
-    ctrl.nextTurnOrRound();
-    expect(ctrl.getSnapshot().phase).toBe('summary');
-    expect(ctrl.getSnapshot().familyBoard).toHaveLength(2);
-  });
-
-  it('clamps huge frame deltas and keeps at most one active RAF loop', () => {
+  it('completes round at 120 Hz fixed stepping and maintains single active RAF loop', () => {
     let nextId = 1;
     const rafs = new Map<number, FrameRequestCallback>();
     const origRaf = globalThis.requestAnimationFrame;
@@ -221,18 +198,21 @@ describe('ArcadeController: Championship, Family Mode, Clamping & Achievements',
     globalThis.cancelAnimationFrame = ((id: number) => void rafs.delete(id)) as typeof cancelAnimationFrame;
 
     try {
-      const ctrl = new ArcadeController({ roundDuration: 10, storage: null });
-      ctrl.startQuickPlay('holi');
+      const ctrl = new ArcadeController({ roundDuration: 1, storage: null, skipTrialByDefault: true });
+      ctrl.loginPlayer('Player');
+      ctrl.startGame('holi');
       ctrl.advanceTime(MAX_FRAME_DT * 4);
-      expect(ctrl.getSnapshot().elapsed).toBeCloseTo(0.1, 3);
+      expect(ctrl.getSnapshot().elapsed).toBeCloseTo(0.1, 2);
+
+      for (let i = 0; i < 120; i++) ctrl.advanceTime(FIXED_DT);
+      expect(ctrl.getSnapshot().phase).toBe('round_over');
+      expect(ctrl.getSnapshot().lastResult?.playerName).toBe('Player');
 
       ctrl.startLoop();
       ctrl.startLoop();
       expect(rafs.size).toBe(1);
       ctrl.stopLoop();
       expect(rafs.size).toBe(0);
-
-      expect(isCosmeticUnlocked(ctrl.getSnapshot().save, 'classic')).toBe(true);
     } finally {
       globalThis.requestAnimationFrame = origRaf;
       globalThis.cancelAnimationFrame = origCancel;

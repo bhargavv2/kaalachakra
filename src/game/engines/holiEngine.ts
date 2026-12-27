@@ -14,13 +14,14 @@ export interface HoliRuntime {
   spawnTimer: number;
   elapsed: number;
   duration: number;
+  trial: boolean;
   rng: RngStream;
   world: HoliWorldState;
 }
 
 const LANE_ZS = [-1.85, 0, 1.85] as const;
 
-export function createHoliRuntime(rng: RngStream, duration: number): HoliRuntime {
+export function createHoliRuntime(rng: RngStream, duration: number, trial = false): HoliRuntime {
   const rt: HoliRuntime = {
     score: 0,
     combo: 0,
@@ -29,6 +30,7 @@ export function createHoliRuntime(rng: RngStream, duration: number): HoliRuntime
     spawnTimer: 0.15,
     elapsed: 0,
     duration,
+    trial,
     rng,
     world: {
       targets: [],
@@ -36,7 +38,9 @@ export function createHoliRuntime(rng: RngStream, duration: number): HoliRuntime
       slowMoTimer: 0,
       hits: 0,
       misses: 0,
-      lastCallout: 'Throw balloons at moving colour targets!',
+      lastCallout: trial
+        ? 'Practice 1/4: Click any bright balloon!'
+        : 'Throw balloons at moving colour targets!',
     },
   };
   // Spawn 4 initial staggered targets so plaza is immediately alive on second 0
@@ -49,15 +53,16 @@ export function createHoliRuntime(rng: RngStream, duration: number): HoliRuntime
 function spawnTarget(rt: HoliRuntime, overrideX?: number, overrideLane?: number): void {
   const progress = Math.min(1, rt.elapsed / rt.duration);
   const roll = rt.rng.next();
-  const decoyChance = 0.14 + progress * 0.14;
+  const decoyChance = rt.trial ? 0 : 0.12 + progress * 0.14;
   const kind: HoliTarget['kind'] =
     roll < 0.14 ? 'golden' : roll < 0.14 + decoyChance ? 'decoy' : 'color';
 
   const laneIdx = overrideLane ?? rt.rng.int(0, LANE_ZS.length - 1);
   const z = LANE_ZS[laneIdx];
   const fromLeft = rt.rng.next() < 0.5;
-  const speed = (1.65 + progress * 1.45) * (kind === 'golden' ? 1.25 : 1);
-  const x = overrideX ?? (fromLeft ? -5.1 : 5.1);
+  const baseSpeed = rt.trial ? 0.75 : 1.45 + progress * 1.25;
+  const speed = baseSpeed * (kind === 'golden' ? 1.2 : 1);
+  const x = overrideX ?? (fromLeft ? -4.8 : 4.8);
   const vx = (fromLeft ? 1 : -1) * speed;
 
   const target: HoliTarget = {

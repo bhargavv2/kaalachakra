@@ -37,7 +37,7 @@ export class Fallback2DRenderer implements ArcadeRenderer {
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.clearRect(0, 0, this.width, this.height);
 
-    if (s.phase === 'lobby' || s.phase === 'summary') return;
+    if (s.phase === 'login' || s.phase === 'lobby') return;
 
     c.save();
     c.translate(this.width / 2, this.height / 2);

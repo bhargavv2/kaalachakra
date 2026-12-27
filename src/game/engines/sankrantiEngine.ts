@@ -17,6 +17,7 @@ export interface SankrantiRuntime {
   shields: number;
   elapsed: number;
   duration: number;
+  trial: boolean;
   nextId: number;
   spawnTimer: number;
   windTimer: number;
@@ -24,7 +25,7 @@ export interface SankrantiRuntime {
   world: SankrantiWorldState;
 }
 
-export function createSankrantiRuntime(rng: RngStream, duration: number): SankrantiRuntime {
+export function createSankrantiRuntime(rng: RngStream, duration: number, trial = false): SankrantiRuntime {
   const rt: SankrantiRuntime = {
     score: 0,
     combo: 0,
@@ -32,6 +33,7 @@ export function createSankrantiRuntime(rng: RngStream, duration: number): Sankra
     shields: 3,
     elapsed: 0,
     duration,
+    trial,
     nextId: 1,
     spawnTimer: 0.2,
     windTimer: 3.5,
@@ -42,12 +44,14 @@ export function createSankrantiRuntime(rng: RngStream, duration: number): Sankra
       playerTilt: 0,
       boostTimer: 0,
       invulnTimer: 0,
-      windGustX: 0.35,
+      windGustX: trial ? 0 : 0.35,
       distance: 0,
       entities: [],
       starsCollected: 0,
       kitesCut: 0,
-      lastCallout: 'Collect golden stars & swoop behind rival kites!',
+      lastCallout: trial
+        ? 'Practice 1/4: Steer (Arrows or Drag) to catch Golden Stars!'
+        : 'Collect golden stars & swoop behind rival kites!',
     },
   };
   for (let i = 0; i < 4; i++) {
@@ -59,17 +63,24 @@ export function createSankrantiRuntime(rng: RngStream, duration: number): Sankra
 function spawnSkyEntity(rt: SankrantiRuntime, overrideZ?: number): void {
   const progress = Math.min(1, rt.elapsed / rt.duration);
   const roll = rt.rng.next();
-  const kind: SkyEntity['kind'] =
-    roll < 0.48 ? 'star' : roll < 0.58 ? 'power' : roll < 0.8 ? 'rival' : 'crow';
+  const kind: SkyEntity['kind'] = rt.trial
+    ? 'star'
+    : roll < 0.48
+      ? 'star'
+      : roll < 0.58
+        ? 'power'
+        : roll < 0.8
+          ? 'rival'
+          : 'crow';
 
   const entity: SkyEntity = {
     id: rt.nextId++,
     kind,
-    x: rt.rng.range(-3.6, 3.6),
-    y: rt.rng.range(-1.4, 1.5),
+    x: rt.trial ? rt.rng.range(-2.2, 2.2) : rt.rng.range(-3.6, 3.6),
+    y: rt.trial ? rt.rng.range(-0.6, 0.8) : rt.rng.range(-1.4, 1.5),
     z: overrideZ ?? -10.5,
     vx: kind === 'rival' ? rt.rng.range(-1.3, 1.3) : 0,
-    vz: (4.4 + progress * 2.4) * (kind === 'crow' ? 1.15 : 1),
+    vz: (rt.trial ? 3.2 : 4.2 + progress * 2.2) * (kind === 'crow' ? 1.15 : 1),
     colorIndex: rt.rng.int(0, 3),
     collected: false,
     nearMissed: false,

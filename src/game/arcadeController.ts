@@ -16,20 +16,15 @@ import {
 import { loadProgress, recordRoundOutcome, saveProgress } from './storage.ts';
 import {
   FIXED_DT,
-  GAME_IDS,
   MAX_FRAME_DT,
   ROUND_DURATION_SECONDS,
+  TRIAL_STEPS_REQUIRED,
   computeArcadeStars,
   createSeededRng,
-  getTodaySeedCode,
-  type AchievementId,
   type ArcadeProgress,
   type ArcadeSnapshot,
-  type CosmeticId,
-  type FamilyPlayerScore,
   type GameEvent,
   type GameId,
-  type PlayMode,
   type RoundResult,
   type ScreenPhase,
 } from './types.ts';
@@ -40,27 +35,20 @@ export interface ArcadeControllerOptions {
   readonly soundEngine?: SoundEngine;
   readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   readonly roundDuration?: number;
-  readonly initialSeed?: string;
+  readonly skipTrialByDefault?: boolean;
 }
 
 export class ArcadeController {
   private readonly sound: SoundEngine;
   private readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   private readonly roundDuration: number;
+  private readonly skipTrialByDefault: boolean;
   private readonly listeners = new Set<SnapshotListener>();
 
   private save: ArcadeProgress;
   private activeGame: GameId = 'holi';
-  private mode: PlayMode = 'quick';
-  private phase: ScreenPhase = 'lobby';
-  private seedCode: string;
-
-  private championshipIndex = 0;
-  private championshipResults: RoundResult[] = [];
-
-  private familyPlayers: string[] = ['Player 1', 'Player 2'];
-  private familyTurnIndex = 0;
-  private familyBoard: FamilyPlayerScore[] = [];
+  private phase: ScreenPhase = 'login';
+  private trialStep = 0;
 
   private holi: HoliRuntime | null = null;
   private diwali: DiwaliRuntime | null = null;
@@ -69,11 +57,9 @@ export class ArcadeController {
 
   private elapsed = 0;
   private lastResult: RoundResult | null = null;
-  private newlyUnlocked: AchievementId[] = [];
   private latestEvents: GameEvent[] = [];
 
   private heldKeys = new Set<string>();
-  private steerLatch = 0;
   private pointerDragActive = false;
   private pointerNormX = 0;
   private pointerNormY = 0;
@@ -87,40 +73,26 @@ export class ArcadeController {
   constructor(options: ArcadeControllerOptions = {}) {
     this.storage = options.storage;
     this.roundDuration = options.roundDuration ?? ROUND_DURATION_SECONDS;
+    this.skipTrialByDefault = Boolean(options.skipTrialByDefault);
     this.save = loadProgress(this.storage);
     this.sound = options.soundEngine ?? new SoundEngine(this.save.muted);
     this.sound.setMuted(this.save.muted);
-    this.seedCode = options.initialSeed || getTodaySeedCode();
   }
 
   public getSnapshot(): ArcadeSnapshot {
-    const score = this.currentScore();
-    const combo = this.currentCombo();
-    const maxCombo = this.currentMaxCombo();
-    const shields = this.currentShields();
-    const timeLeft = Math.max(0, this.roundDuration - this.elapsed);
-
     return {
       activeGame: this.activeGame,
-      mode: this.mode,
       phase: this.phase,
-      seedCode: this.seedCode,
+      trialStep: this.trialStep,
+      trialTotal: TRIAL_STEPS_REQUIRED,
       elapsed: this.elapsed,
-      timeLeft,
+      timeLeft: Math.max(0, this.roundDuration - this.elapsed),
       duration: this.roundDuration,
-      score,
-      combo,
-      maxCombo,
-      shields,
-      progressPct: Math.min(100, Math.round((this.elapsed / this.roundDuration) * 100)),
-      championshipIndex: this.championshipIndex,
-      championshipTotal: GAME_IDS.length,
-      championshipResults: this.championshipResults.slice(),
-      familyPlayers: this.familyPlayers.slice(),
-      familyTurnIndex: this.familyTurnIndex,
-      familyBoard: this.familyBoard.slice(),
+      score: this.currentScore(),
+      combo: this.currentCombo(),
+      maxCombo: this.currentMaxCombo(),
+      shields: this.currentShields(),
       lastResult: this.lastResult,
-      newlyUnlocked: this.newlyUnlocked.slice(),
       holi: this.holi?.world ?? null,
       diwali: this.diwali?.world ?? null,
       sankranti: this.sankranti?.world ?? null,
@@ -179,7 +151,11 @@ export class ArcadeController {
   }
 
   public advanceTime(dtSeconds: number): void {
-    if (!Number.isFinite(dtSeconds) || dtSeconds <= 0 || this.phase !== 'playing') {
+    if (
+      !Number.isFinite(dtSeconds) ||
+      dtSeconds <= 0 ||
+      (this.phase !== 'playing' && this.phase !== 'trial')
+    ) {
       return;
     }
     const clamped = Math.min(dtSeconds, MAX_FRAME_DT);
@@ -188,7 +164,7 @@ export class ArcadeController {
 
     while (this.accumulator + 1e-9 >= FIXED_DT) {
       this.accumulator = Math.max(0, this.accumulator - FIXED_DT);
-      if (this.phase !== 'playing') {
+      if (this.phase !== 'playing' && this.phase !== 'trial') {
         this.accumulator = 0;
         break;
       }
@@ -201,80 +177,42 @@ export class ArcadeController {
     }
   }
 
-  // --- Mode & Game Launch ---
+  // --- Login & Flow ---
 
-  public startQuickPlay(gameId: GameId): void {
+  public loginPlayer(name: string): boolean {
+    const clean = name.trim().slice(0, 20);
+    if (!clean) return false;
     this.sound.unlock();
-    this.mode = 'quick';
-    this.championshipIndex = 0;
-    this.championshipResults = [];
-    this.startRound(gameId, `${gameId}-${Date.now()}`);
+    this.save = { ...this.save, playerName: clean, hasLoggedIn: true };
+    saveProgress(this.save, this.storage);
+    this.phase = 'lobby';
+    this.emit();
+    return true;
   }
 
-  public startChampionship(): void {
-    this.sound.unlock();
-    this.mode = 'championship';
-    this.championshipIndex = 0;
-    this.championshipResults = [];
-    this.seedCode = `CHAMP-${getTodaySeedCode()}`;
-    this.startRound(GAME_IDS[0], `${this.seedCode}-0`);
+  public switchPlayer(): void {
+    this.heldKeys.clear();
+    this.phase = 'login';
+    this.emit();
   }
 
-  public startDailyChallenge(seed = getTodaySeedCode()): void {
+  public startGame(gameId: GameId): void {
     this.sound.unlock();
-    this.mode = 'daily';
-    this.seedCode = seed.trim().toUpperCase() || getTodaySeedCode();
-    this.championshipIndex = 0;
-    this.championshipResults = [];
-    this.startRound(GAME_IDS[0], `${this.seedCode}-0`);
-  }
-
-  public startFamilyMode(players: readonly string[], gameId: GameId): void {
-    this.sound.unlock();
-    const cleaned = players
-      .map((p) => p.trim().slice(0, 16))
-      .filter((p) => p.length > 0)
-      .slice(0, 4);
-    this.familyPlayers = cleaned.length >= 2 ? cleaned : ['Player 1', 'Player 2'];
-    this.familyTurnIndex = 0;
-    this.familyBoard = this.familyPlayers.map((name) => ({ name, scores: {}, total: 0 }));
-    this.mode = 'family';
-    this.seedCode = `FAM-${Date.now()}`;
-    this.startRound(gameId, this.seedCode);
-  }
-
-  public nextTurnOrRound(): void {
-    if (this.mode === 'championship' || this.mode === 'daily') {
-      if (this.championshipIndex + 1 < GAME_IDS.length) {
-        this.championshipIndex += 1;
-        this.startRound(GAME_IDS[this.championshipIndex], `${this.seedCode}-${this.championshipIndex}`);
-        return;
-      }
-      this.phase = 'summary';
-      this.emit();
-      return;
+    this.activeGame = gameId;
+    if (this.skipTrialByDefault) {
+      this.beginRealRound(gameId);
+    } else {
+      this.beginTrialRound(gameId);
     }
+  }
 
-    if (this.mode === 'family') {
-      if (this.familyTurnIndex + 1 < this.familyPlayers.length) {
-        this.familyTurnIndex += 1;
-        this.startRound(this.activeGame, this.seedCode);
-        return;
-      }
-      this.phase = 'summary';
-      this.emit();
-      return;
-    }
-
-    // Quick Play retry
-    this.startRound(this.activeGame, `${this.activeGame}-${Date.now()}`);
+  public skipTrial(): void {
+    if (this.phase !== 'trial') return;
+    this.beginRealRound(this.activeGame);
   }
 
   public restartCurrentRound(): void {
-    this.startRound(
-      this.activeGame,
-      this.mode === 'quick' ? `${this.activeGame}-${Date.now()}` : `${this.seedCode}-${this.championshipIndex}`,
-    );
+    this.beginRealRound(this.activeGame);
   }
 
   public returnToLobby(): void {
@@ -319,23 +257,10 @@ export class ArcadeController {
     this.emit();
   }
 
-  public setPlayerName(name: string): void {
-    const clean = name.trim().slice(0, 18) || 'Guest';
-    this.save = { ...this.save, playerName: clean };
-    saveProgress(this.save, this.storage);
-    this.emit();
-  }
-
-  public setCosmetic(cosmetic: CosmeticId): void {
-    this.save = { ...this.save, cosmetic };
-    saveProgress(this.save, this.storage);
-    this.emit();
-  }
-
   // --- Gameplay Controls ---
 
   public handleWorldClick(worldX: number, worldZ: number): void {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' && this.phase !== 'trial') return;
     this.sound.unlock();
     let events: GameEvent[] = [];
     if (this.activeGame === 'holi' && this.holi) {
@@ -346,12 +271,15 @@ export class ArcadeController {
     if (events.length > 0) {
       this.latestEvents = events;
       this.sound.handleEvents(events);
+      this.evaluateTrialEvents(events);
     }
     this.emit();
   }
 
   public steerOnam(delta: -1 | 1): void {
-    if (this.phase !== 'playing' || this.activeGame !== 'onam' || !this.onam) return;
+    if ((this.phase !== 'playing' && this.phase !== 'trial') || this.activeGame !== 'onam' || !this.onam) {
+      return;
+    }
     this.sound.unlock();
     steerOnamLane(this.onam, delta);
     this.emit();
@@ -361,7 +289,12 @@ export class ArcadeController {
     this.pointerDragActive = active;
     this.pointerNormX = Math.max(-1, Math.min(1, normX));
     this.pointerNormY = Math.max(-1, Math.min(1, normY));
-    if (active && this.phase === 'playing' && this.activeGame === 'onam' && this.onam) {
+    if (
+      active &&
+      (this.phase === 'playing' || this.phase === 'trial') &&
+      this.activeGame === 'onam' &&
+      this.onam
+    ) {
       setOnamNormalizedX(this.onam, this.pointerNormX);
     }
   }
@@ -385,11 +318,11 @@ export class ArcadeController {
       else if (this.phase === 'paused') this.resume();
       return;
     }
-    if (event.code === 'KeyM' && !event.repeat && this.phase !== 'lobby') {
+    if (event.code === 'KeyM' && !event.repeat && this.phase !== 'login' && this.phase !== 'lobby') {
       this.toggleMute();
       return;
     }
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' && this.phase !== 'trial') return;
 
     if (
       ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'].includes(
@@ -410,37 +343,84 @@ export class ArcadeController {
     this.heldKeys.delete(event.code);
   };
 
-  // --- Internal Lifecycle ---
+  // --- Internal Runtimes ---
 
-  private startRound(gameId: GameId, roundSeed: string): void {
-    const rng = createSeededRng(roundSeed);
+  private beginTrialRound(gameId: GameId): void {
+    const rng = createSeededRng(`${gameId}-trial-${Date.now()}`);
     this.activeGame = gameId;
+    this.trialStep = 0;
     this.elapsed = 0;
     this.accumulator = 0;
     this.lastResult = null;
-    this.newlyUnlocked = [];
     this.latestEvents = [];
     this.heldKeys.clear();
-    this.steerLatch = 0;
     this.holi = null;
     this.diwali = null;
     this.sankranti = null;
     this.onam = null;
 
-    if (gameId === 'holi') this.holi = createHoliRuntime(rng, this.roundDuration);
-    else if (gameId === 'diwali') this.diwali = createDiwaliRuntime(rng, this.roundDuration);
-    else if (gameId === 'sankranti') this.sankranti = createSankrantiRuntime(rng, this.roundDuration);
-    else this.onam = createOnamRuntime(rng, this.roundDuration);
+    if (gameId === 'holi') this.holi = createHoliRuntime(rng, this.roundDuration, true);
+    else if (gameId === 'diwali') this.diwali = createDiwaliRuntime(rng, this.roundDuration, true);
+    else if (gameId === 'sankranti') this.sankranti = createSankrantiRuntime(rng, this.roundDuration, true);
+    else this.onam = createOnamRuntime(rng, this.roundDuration, true);
+
+    this.phase = 'trial';
+    this.sound.setPaused(false);
+    this.emit();
+  }
+
+  private beginRealRound(gameId: GameId): void {
+    const rng = createSeededRng(`${gameId}-${Date.now()}`);
+    this.activeGame = gameId;
+    this.trialStep = TRIAL_STEPS_REQUIRED;
+    this.elapsed = 0;
+    this.accumulator = 0;
+    this.lastResult = null;
+    this.latestEvents = [];
+    this.heldKeys.clear();
+    this.holi = null;
+    this.diwali = null;
+    this.sankranti = null;
+    this.onam = null;
+
+    if (gameId === 'holi') this.holi = createHoliRuntime(rng, this.roundDuration, false);
+    else if (gameId === 'diwali') this.diwali = createDiwaliRuntime(rng, this.roundDuration, false);
+    else if (gameId === 'sankranti') this.sankranti = createSankrantiRuntime(rng, this.roundDuration, false);
+    else this.onam = createOnamRuntime(rng, this.roundDuration, false);
 
     this.phase = 'playing';
     this.sound.setPaused(false);
     this.emit();
   }
 
-  private stepOneTick(): void {
-    this.elapsed += FIXED_DT;
-    let events: GameEvent[] = [];
+  private evaluateTrialEvents(events: readonly GameEvent[]): void {
+    if (this.phase !== 'trial') return;
+    let inc = 0;
+    for (const ev of events) {
+      if (
+        (this.activeGame === 'holi' && ev.type === 'holi_hit') ||
+        (this.activeGame === 'diwali' && ev.type === 'diya_lit') ||
+        (this.activeGame === 'sankranti' && (ev.type === 'kite_star' || ev.type === 'kite_cut')) ||
+        (this.activeGame === 'onam' && ev.type === 'boat_pickup')
+      ) {
+        inc += 1;
+      }
+    }
+    if (inc > 0) {
+      this.trialStep = Math.min(TRIAL_STEPS_REQUIRED, this.trialStep + inc);
+      if (this.trialStep >= TRIAL_STEPS_REQUIRED) {
+        this.sound.playFanfare();
+        this.beginRealRound(this.activeGame);
+      }
+    }
+  }
 
+  private stepOneTick(): void {
+    if (this.phase === 'playing') {
+      this.elapsed += FIXED_DT;
+    }
+
+    let events: GameEvent[] = [];
     if (this.activeGame === 'holi' && this.holi) {
       events = stepHoli(this.holi, FIXED_DT);
     } else if (this.activeGame === 'diwali' && this.diwali) {
@@ -455,12 +435,17 @@ export class ArcadeController {
     }
 
     this.latestEvents = events;
-    if (events.length > 0) this.sound.handleEvents(events);
+    if (events.length > 0) {
+      this.sound.handleEvents(events);
+      this.evaluateTrialEvents(events);
+    }
 
-    const outOfTime = this.elapsed >= this.roundDuration;
-    const outOfShields = this.activeGame === 'sankranti' && (this.sankranti?.shields ?? 1) <= 0;
-    if (outOfTime || outOfShields) {
-      this.finishRound();
+    if (this.phase === 'playing') {
+      const outOfTime = this.elapsed >= this.roundDuration;
+      const outOfShields = this.activeGame === 'sankranti' && (this.sankranti?.shields ?? 1) <= 0;
+      if (outOfTime || outOfShields) {
+        this.finishRound();
+      }
     }
   }
 
@@ -475,7 +460,7 @@ export class ArcadeController {
     const upHeld = this.heldKeys.has('ArrowUp') || this.heldKeys.has('KeyW');
 
     if (neg === 'L' && pos === 'R') {
-      return (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0) + this.steerLatch;
+      return (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0);
     }
     return (upHeld ? 1 : 0) - (downHeld ? 1 : 0);
   }
@@ -486,81 +471,40 @@ export class ArcadeController {
     let detailLabel = '';
 
     if (this.activeGame === 'holi' && this.holi) {
-      detailLabel = `${this.holi.world.hits} hits · Max ${this.holi.maxCombo}× combo`;
+      detailLabel = `${this.holi.world.hits} targets popped · Max ${this.holi.maxCombo}× streak`;
     } else if (this.activeGame === 'diwali' && this.diwali) {
-      detailLabel = `${this.diwali.world.totalIgnited} diyas lit`;
+      detailLabel = `${this.diwali.world.totalIgnited} diyas illuminated`;
     } else if (this.activeGame === 'sankranti' && this.sankranti) {
-      detailLabel = `${this.sankranti.world.starsCollected} stars · ${this.sankranti.world.kitesCut} kites cut`;
+      detailLabel = `${this.sankranti.world.starsCollected} stars collected · ${this.sankranti.world.kitesCut} kites cut`;
     } else if (this.activeGame === 'onam' && this.onam) {
       const rank = this.onam.world.rank;
       bonus = rank === 1 ? 400 : rank === 2 ? 220 : rank === 3 ? 100 : 0;
       this.onam.score += bonus;
-      detailLabel = `Finished #${rank} of 4 · ${this.onam.world.flowersCollected} flowers`;
+      detailLabel = `Finished #${rank} of 4 · ${this.onam.world.flowersCollected} lotus flowers`;
     }
 
     const score = this.currentScore();
     const stars = computeArcadeStars(score);
     const maxCombo = this.currentMaxCombo();
-    const activePlayer =
-      this.mode === 'family' ? this.familyPlayers[this.familyTurnIndex] : this.save.playerName;
+    const playerName = this.save.playerName || 'Player';
 
-    const result: RoundResult = {
+    this.lastResult = {
       gameId: this.activeGame,
-      playerName: activePlayer,
+      playerName,
       score,
       stars,
       maxCombo,
       detailLabel,
     };
-    this.lastResult = result;
 
-    if (this.mode === 'championship' || this.mode === 'daily') {
-      this.championshipResults = [...this.championshipResults, result];
-    } else if (this.mode === 'family') {
-      this.familyBoard = this.familyBoard.map((entry, idx) => {
-        if (idx !== this.familyTurnIndex) return entry;
-        const scores = { ...entry.scores, [this.activeGame]: score };
-        return {
-          ...entry,
-          scores,
-          total: Object.values(scores).reduce((a, b) => a + (b ?? 0), 0),
-        };
-      });
-    }
-
-    // Evaluate Achievements
-    const unlocked: AchievementId[] = [];
-    if (this.activeGame === 'holi' && maxCombo >= 5) unlocked.push('holi_combo5');
-    if (this.activeGame === 'diwali' && (this.diwali?.world.totalIgnited ?? 0) >= 14) {
-      unlocked.push('diwali_chain');
-    }
-    if (this.activeGame === 'sankranti' && (this.sankranti?.world.kitesCut ?? 0) >= 1) {
-      unlocked.push('sankranti_cutter');
-    }
-    if (this.activeGame === 'onam' && (this.onam?.world.rank ?? 4) === 1) {
-      unlocked.push('onam_first');
-    }
-    if (
-      (this.mode === 'championship' || this.mode === 'daily') &&
-      this.championshipIndex === GAME_IDS.length - 1
-    ) {
-      unlocked.push('grand_champion');
-    }
-    if (this.mode === 'daily') unlocked.push('daily_player');
-
-    const outcome = recordRoundOutcome(this.save, {
+    this.save = recordRoundOutcome(this.save, {
       gameId: this.activeGame,
       score,
       stars,
-      unlocked,
-      dailyKey: this.mode === 'daily' ? `${this.seedCode}:${this.activeGame}` : undefined,
     });
-    this.save = outcome.next;
-    this.newlyUnlocked = outcome.newlyUnlocked;
     saveProgress(this.save, this.storage);
 
-    const endEvent: GameEvent = { type: 'round_complete', gameId: this.activeGame, score, stars };
-    this.latestEvents = [endEvent];
+    this.latestEvents = [{ type: 'round_complete', gameId: this.activeGame, score, stars }];
     this.sound.handleEvents(this.latestEvents);
     this.phase = 'round_over';
   }

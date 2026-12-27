@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('KAALACHAKRA Festival City Arcade', () => {
-  test('lobby shows all 4 3D boards, launches every festival game, and captures screenshots', async ({
+test.describe('KAALACHAKRA Login, Guided Trials & Four Festival Games', () => {
+  test('requires player name login, shows clean 4-game lobby, plays guided trial & share score board', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -13,67 +13,59 @@ test.describe('KAALACHAKRA Festival City Arcade', () => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/');
 
-    // 1. Desktop Lobby + 4 3D Festival Boards + Author Byline
+    // 1. Login Page asks Player Name + Developed by Bhargav Tanguturi
     await expect(page.getByText('Developed by Bhargav Tanguturi')).toBeVisible();
+    await expect(page.getByPlaceholder('Enter your name (e.g. Aarav)')).toBeVisible();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: 'docs/login.png' });
+
+    await page.getByPlaceholder('Enter your name (e.g. Aarav)').fill('Bhargav');
+    await page.getByRole('button', { name: 'Enter Four Festival Games' }).click();
+
+    // 2. Clean 4-Game Selection Lobby (no Daily/Championship/Trophies clutter)
+    await expect(page.getByText('Playing as Bhargav')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play Holi' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play Diwali' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play Sankranti' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Play Onam' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Daily/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Championship/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Trophies/ })).toHaveCount(0);
 
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(250);
     await page.screenshot({ path: 'docs/opening.png' });
 
-    // 2. Holi — Colour Blast
-    await page.getByRole('button', { name: 'Play Holi' }).click();
-    await expect(page.getByText('Holi · Colour Blast')).toBeVisible();
-    await page.mouse.click(683, 384);
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: 'docs/holi.png' });
-    await page.getByRole('button', { name: 'Games' }).click();
-
-    // 3. Diwali — Light the Night
-    await page.getByRole('button', { name: 'Play Diwali' }).click();
-    await expect(page.getByText('Diwali · Light the Night')).toBeVisible();
-    await page.mouse.click(590, 390);
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: 'docs/diwali.png' });
-    await page.getByRole('button', { name: 'Games' }).click();
-
-    // 4. Sankranti — Kite Clash
-    await page.getByRole('button', { name: 'Play Sankranti' }).click();
-    await expect(page.getByText('Sankranti · Kite Clash')).toBeVisible();
-    await page.keyboard.down('ArrowRight');
-    await page.waitForTimeout(350);
-    await page.keyboard.up('ArrowRight');
-    await page.screenshot({ path: 'docs/sankranti.png' });
-    await page.getByRole('button', { name: 'Games' }).click();
-
-    // 5. Onam — Boat Rush
-    await page.getByRole('button', { name: 'Play Onam' }).click();
-    await expect(page.getByText('Onam · Boat Rush')).toBeVisible();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: 'docs/onam.png' });
-    await page.getByRole('button', { name: 'Games' }).click();
-
-    // 6. Family Pass & Play & Trophies tabs open cleanly
-    await page.getByRole('button', { name: /Family Pass & Play/ }).click();
-    await expect(page.getByRole('button', { name: 'Start Family Match' })).toBeVisible();
-    await page.getByRole('button', { name: /Trophies/ }).click();
-    await expect(page.getByText('Festival Achievements & Styles')).toBeVisible();
+    // 3. Every game begins with interactive 4-step Guided Warm-up Practice Trial
+    for (const [btnName, titleText, shot] of [
+      ['Play Holi', 'Holi · Colour Blast', 'docs/holi.png'],
+      ['Play Diwali', 'Diwali · Light the Night', 'docs/diwali.png'],
+      ['Play Sankranti', 'Sankranti · Kite Clash', 'docs/sankranti.png'],
+      ['Play Onam', 'Onam · Boat Rush', 'docs/onam.png'],
+    ] as const) {
+      await page.getByRole('button', { name: btnName }).click();
+      await expect(page.getByText(titleText)).toBeVisible();
+      await expect(page.getByText(/Warm-up Practice 1 \/ 4/)).toBeVisible();
+      await page.getByRole('button', { name: 'Skip Practice' }).click();
+      await expect(page.getByText(/Warm-up Practice/)).toHaveCount(0);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: shot });
+      await page.getByRole('button', { name: 'Games' }).click();
+    }
 
     expect(errors).toEqual([]);
   });
 
-  test('supports mobile 360x800 layout cleanly without errors', async ({ page }) => {
+  test('supports mobile 360x800 login and Onam layout cleanly', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Play Onam' })).toBeVisible();
+
+    await page.getByPlaceholder('Enter your name (e.g. Aarav)').fill('Meera');
+    await page.getByRole('button', { name: 'Enter Four Festival Games' }).click();
     await page.getByRole('button', { name: 'Play Onam' }).click();
     await expect(page.getByRole('button', { name: '← Steer Left' })).toBeVisible();
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(200);
     await page.screenshot({ path: 'docs/mobile.png' });
     expect(errors).toEqual([]);
   });
@@ -102,7 +94,10 @@ test.describe('KAALACHAKRA Festival City Arcade', () => {
 
     await page.goto('/');
     await expect(page.getByText('Simplified view · WebGL2 unavailable')).toBeVisible();
+    await page.getByPlaceholder('Enter your name (e.g. Aarav)').fill('Rohan');
+    await page.getByRole('button', { name: 'Enter Four Festival Games' }).click();
     await page.getByRole('button', { name: 'Play Holi' }).click();
+    await page.getByRole('button', { name: 'Skip Practice' }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
     await page.getByRole('button', { name: 'Resume' }).click();

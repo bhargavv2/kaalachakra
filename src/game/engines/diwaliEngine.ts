@@ -11,6 +11,7 @@ export interface DiwaliRuntime {
   maxCombo: number;
   elapsed: number;
   duration: number;
+  trial: boolean;
   gustCooldown: number;
   passiveAccum: number;
   rng: RngStream;
@@ -32,16 +33,16 @@ const DIYA_COORDS: readonly (readonly [number, number, number])[] = [
   [2.8, 0.2, 2.0],
 ];
 
-export function createDiwaliRuntime(rng: RngStream, duration: number): DiwaliRuntime {
-  const initialUnlit = new Set([1, 4, 7, 10]);
+export function createDiwaliRuntime(rng: RngStream, duration: number, trial = false): DiwaliRuntime {
+  const initialUnlit = new Set(trial ? [1, 4, 6, 9, 10] : [1, 4, 7, 10]);
   const diyas: DiyaSlot[] = DIYA_COORDS.map(([x, y, z], id) => ({
     id,
     x,
     y,
     z,
     lit: !initialUnlit.has(id),
-    golden: id === 5 || id === 7,
-    flameLife: rng.range(3.5, 6.5),
+    golden: !trial && (id === 5 || id === 7),
+    flameLife: rng.range(4.2, 7.2),
   }));
 
   return {
@@ -50,7 +51,8 @@ export function createDiwaliRuntime(rng: RngStream, duration: number): DiwaliRun
     maxCombo: 0,
     elapsed: 0,
     duration,
-    gustCooldown: 1.4,
+    trial,
+    gustCooldown: 1.8,
     passiveAccum: 0,
     rng,
     world: {
@@ -59,13 +61,16 @@ export function createDiwaliRuntime(rng: RngStream, duration: number): DiwaliRun
       windDirection: 1,
       litCount: diyas.filter((d) => d.lit).length,
       totalIgnited: 0,
-      lastCallout: 'Tap dark unlit diyas to illuminate the palace!',
+      lastCallout: trial
+        ? 'Practice 1/4: Tap any dark diya to light it!'
+        : 'Tap dark unlit diyas to illuminate the palace!',
     },
   };
 }
 
 export function stepDiwali(rt: DiwaliRuntime, dt: number): GameEvent[] {
   const events: GameEvent[] = [];
+  if (rt.trial) return events; // Wind stays calm during gentle practice trial
   rt.elapsed += dt;
   const progress = Math.min(1, rt.elapsed / rt.duration);
 

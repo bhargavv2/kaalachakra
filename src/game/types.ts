@@ -1,29 +1,20 @@
 export type GameId = 'holi' | 'diwali' | 'sankranti' | 'onam';
 
-export type PlayMode = 'quick' | 'championship' | 'family' | 'daily';
-
 export type ScreenPhase =
+  | 'login'
   | 'lobby'
+  | 'trial'
   | 'playing'
   | 'paused'
-  | 'round_over'
-  | 'summary';
-
-export type CosmeticId = 'classic' | 'royal_gold' | 'prism_aura';
-
-export type AchievementId =
-  | 'holi_combo5'
-  | 'diwali_chain'
-  | 'sankranti_cutter'
-  | 'onam_first'
-  | 'grand_champion'
-  | 'daily_player';
+  | 'round_over';
 
 export const GAME_IDS: readonly GameId[] = ['holi', 'diwali', 'sankranti', 'onam'];
 
-export const FIXED_DT = 1 / 60;
+// 120 Hz fixed physics step for smooth high-refresh-rate desktop & mobile play
+export const FIXED_DT = 1 / 120;
 export const MAX_FRAME_DT = 0.1;
 export const ROUND_DURATION_SECONDS = 45;
+export const TRIAL_STEPS_REQUIRED = 4;
 
 export interface GameCatalogEntry {
   readonly id: GameId;
@@ -31,10 +22,9 @@ export interface GameCatalogEntry {
   readonly subtitle: string;
   readonly tagline: string;
   readonly controlHint: string;
-  readonly touchHint: string;
+  readonly trialInstruction: string;
   readonly accentHex: string;
   readonly secondaryHex: string;
-  readonly badgeEmoji: string;
 }
 
 export const GAME_CATALOG: Readonly<Record<GameId, GameCatalogEntry>> = {
@@ -42,91 +32,43 @@ export const GAME_CATALOG: Readonly<Record<GameId, GameCatalogEntry>> = {
     id: 'holi',
     name: 'Holi',
     subtitle: 'Colour Blast',
-    tagline: 'Pop moving colour balloons in the city plaza. Build streaks and dodge dark rain decoys!',
-    controlHint: 'Click or Tap moving targets',
-    touchHint: 'Tap Targets',
+    tagline: 'Pop moving colour balloons in the city plaza. Chain hits for big combos & dodge dark balloons!',
+    controlHint: 'Click or Tap Balloons',
+    trialInstruction: 'Click or tap any glowing colour balloon!',
     accentHex: '#F43F8E',
     secondaryHex: '#FBBF24',
-    badgeEmoji: '🎨',
   },
   diwali: {
     id: 'diwali',
     name: 'Diwali',
     subtitle: 'Light the Night',
-    tagline: 'Re-ignite palace diyas before night gusts extinguish them. Golden diyas spark chain waves!',
-    controlHint: 'Click or Tap dark unlit diyas',
-    touchHint: 'Tap Unlit Diyas',
+    tagline: 'Tap dark unlit diyas on the palace steps before wind blows them out. Golden diyas ignite neighbors!',
+    controlHint: 'Tap Dark Unlit Diyas',
+    trialInstruction: 'Tap a dark diya with an orange ring to light it!',
     accentHex: '#FFB72B',
     secondaryHex: '#FFF3B0',
-    badgeEmoji: '🪔',
   },
   sankranti: {
     id: 'sankranti',
     name: 'Sankranti',
     subtitle: 'Kite Clash',
-    tagline: 'Soar above city rooftops, scoop golden stars, ride wind boosts & cut rival kites from behind!',
-    controlHint: 'Arrow Keys, WASD, or Drag to fly',
-    touchHint: 'Drag / Arrows',
+    tagline: 'Fly high above painted rooftops, collect golden stars, swoop over rival kites & dodge dark birds!',
+    controlHint: 'Arrow Keys, WASD, or Drag',
+    trialInstruction: 'Move Left/Right/Up/Down (Arrows or Drag) to touch the Golden Star!',
     accentHex: '#2EC7F6',
     secondaryHex: '#FFE484',
-    badgeEmoji: '🪁',
   },
   onam: {
     id: 'onam',
     name: 'Onam',
     subtitle: 'Boat Rush',
-    tagline: 'Steer your Kerala snake boat, gather lotus flowers, hit current boosts & overtake rival boats!',
-    controlHint: '← / →, A / D, or Drag Left & Right',
-    touchHint: '← / → or Swipe',
+    tagline: 'Steer your Kerala snake boat down the river, gather lotus flowers, hit blue boosts & pass rivals!',
+    controlHint: '← / →, A / D, or Tap Steer',
+    trialInstruction: 'Steer Left or Right (Arrows or Tap) to collect a pink Lotus!',
     accentHex: '#2CD493',
     secondaryHex: '#FBBF24',
-    badgeEmoji: '🚣',
   },
 };
-
-export interface AchievementDef {
-  readonly id: AchievementId;
-  readonly title: string;
-  readonly description: string;
-  readonly cosmeticUnlock?: CosmeticId;
-}
-
-export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  {
-    id: 'holi_combo5',
-    title: 'Splash Maestro',
-    description: 'Reach a 5× hit streak in Holi — Colour Blast.',
-    cosmeticUnlock: 'prism_aura',
-  },
-  {
-    id: 'diwali_chain',
-    title: 'Lamp Keeper',
-    description: 'Ignite 14 or more diyas in one Diwali round.',
-  },
-  {
-    id: 'sankranti_cutter',
-    title: 'Sky Sovereign',
-    description: 'Cut a rival kite in Sankranti — Kite Clash.',
-    cosmeticUnlock: 'royal_gold',
-  },
-  {
-    id: 'onam_first',
-    title: 'Vallam Champion',
-    description: 'Finish 1st place in Onam — Boat Rush.',
-  },
-  {
-    id: 'grand_champion',
-    title: 'Four Seasons Trophy',
-    description: 'Complete a full 4-game Festival Championship.',
-  },
-  {
-    id: 'daily_player',
-    title: 'Daily Celebrant',
-    description: 'Score in a seeded Daily Challenge.',
-  },
-];
-
-// --- World entities per game ---
 
 export interface HoliTarget {
   readonly id: number;
@@ -261,29 +203,21 @@ export interface RoundResult {
   readonly detailLabel: string;
 }
 
-export interface FamilyPlayerScore {
-  readonly name: string;
-  readonly scores: Partial<Record<GameId, number>>;
-  readonly total: number;
-}
-
 export interface ArcadeProgress {
-  readonly version: 2;
+  readonly version: 3;
   readonly playerName: string;
+  readonly hasLoggedIn: boolean;
   readonly bestScores: Readonly<Partial<Record<GameId, number>>>;
   readonly bestStars: Readonly<Partial<Record<GameId, 1 | 2 | 3>>>;
-  readonly dailyBest: Readonly<Record<string, number>>;
-  readonly achievements: readonly AchievementId[];
-  readonly cosmetic: CosmeticId;
   readonly muted: boolean;
   readonly reducedMotion: boolean;
 }
 
 export interface ArcadeSnapshot {
   readonly activeGame: GameId;
-  readonly mode: PlayMode;
   readonly phase: ScreenPhase;
-  readonly seedCode: string;
+  readonly trialStep: number;
+  readonly trialTotal: number;
   readonly elapsed: number;
   readonly timeLeft: number;
   readonly duration: number;
@@ -291,15 +225,7 @@ export interface ArcadeSnapshot {
   readonly combo: number;
   readonly maxCombo: number;
   readonly shields: number;
-  readonly progressPct: number;
-  readonly championshipIndex: number;
-  readonly championshipTotal: number;
-  readonly championshipResults: readonly RoundResult[];
-  readonly familyPlayers: readonly string[];
-  readonly familyTurnIndex: number;
-  readonly familyBoard: readonly FamilyPlayerScore[];
   readonly lastResult: RoundResult | null;
-  readonly newlyUnlocked: readonly AchievementId[];
   readonly holi: HoliWorldState | null;
   readonly diwali: DiwaliWorldState | null;
   readonly sankranti: SankrantiWorldState | null;
@@ -338,15 +264,8 @@ export function createSeededRng(seed: string | number): RngStream {
   };
 }
 
-export function getTodaySeedCode(date = new Date()): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `FEST-${y}${m}${d}`;
-}
-
 export function computeArcadeStars(score: number): 1 | 2 | 3 {
-  if (score >= 1600) return 3;
-  if (score >= 800) return 2;
+  if (score >= 1500) return 3;
+  if (score >= 700) return 2;
   return 1;
 }

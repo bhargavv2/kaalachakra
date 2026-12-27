@@ -13,6 +13,7 @@ export interface OnamRuntime {
   shields: number;
   elapsed: number;
   duration: number;
+  trial: boolean;
   nextId: number;
   spawnTimer: number;
   rng: RngStream;
@@ -21,12 +22,14 @@ export interface OnamRuntime {
 
 const LANE_XS = [-2.4, -1.2, 0, 1.2, 2.4] as const;
 
-export function createOnamRuntime(rng: RngStream, duration: number): OnamRuntime {
-  const rivals: BoatOpponent[] = [
-    { id: 1, name: 'Champakulam', lane: 0, x: LANE_XS[0], progress: 35, baseSpeed: 12.2, colorHex: '#EF4444' },
-    { id: 2, name: 'Payippad', lane: 1, x: LANE_XS[1], progress: 55, baseSpeed: 13.0, colorHex: '#F59E0B' },
-    { id: 3, name: 'Karichal', lane: 4, x: LANE_XS[4], progress: 75, baseSpeed: 13.6, colorHex: '#3B82F6' },
-  ];
+export function createOnamRuntime(rng: RngStream, duration: number, trial = false): OnamRuntime {
+  const rivals: BoatOpponent[] = trial
+    ? []
+    : [
+        { id: 1, name: 'Champakulam', lane: 0, x: LANE_XS[0], progress: 35, baseSpeed: 12.2, colorHex: '#EF4444' },
+        { id: 2, name: 'Payippad', lane: 1, x: LANE_XS[1], progress: 55, baseSpeed: 13.0, colorHex: '#F59E0B' },
+        { id: 3, name: 'Karichal', lane: 4, x: LANE_XS[4], progress: 75, baseSpeed: 13.6, colorHex: '#3B82F6' },
+      ];
 
   const rt: OnamRuntime = {
     score: 0,
@@ -35,6 +38,7 @@ export function createOnamRuntime(rng: RngStream, duration: number): OnamRuntime
     shields: 3,
     elapsed: 0,
     duration,
+    trial,
     nextId: 10,
     spawnTimer: 0.2,
     rng,
@@ -51,7 +55,9 @@ export function createOnamRuntime(rng: RngStream, duration: number): OnamRuntime
       items: [],
       flowersCollected: 0,
       overtakes: 0,
-      lastCallout: 'Collect lotus blossoms & hit blue currents to take 1st!',
+      lastCallout: trial
+        ? 'Practice 1/4: Steer Left or Right to gather pink Lotus flowers!'
+        : 'Collect lotus blossoms & hit blue currents to take 1st!',
     },
   };
   for (let i = 0; i < 5; i++) {
@@ -63,9 +69,16 @@ export function createOnamRuntime(rng: RngStream, duration: number): OnamRuntime
 function spawnRiverItem(rt: OnamRuntime, overrideZ?: number): void {
   const progress = Math.min(1, rt.elapsed / rt.duration);
   const roll = rt.rng.next();
-  const logChance = 0.22 + progress * 0.12;
-  const kind: RiverItem['kind'] =
-    roll < 0.5 ? 'flower' : roll < 0.5 + (1 - 0.5 - logChance) ? 'boost' : 'log';
+  const logChance = rt.trial ? 0 : 0.2 + progress * 0.12;
+  const kind: RiverItem['kind'] = rt.trial
+    ? roll < 0.8
+      ? 'flower'
+      : 'boost'
+    : roll < 0.5
+      ? 'flower'
+      : roll < 0.5 + (1 - 0.5 - logChance)
+        ? 'boost'
+        : 'log';
 
   const lane = rt.rng.int(0, LANE_XS.length - 1);
   const item: RiverItem = {
@@ -180,7 +193,7 @@ export function stepOnam(rt: OnamRuntime, steerDir: number, dt: number): GameEve
 
   const aheadCount = nextRivals.filter((r) => r.progress > distance).length;
   const rank = aheadCount + 1;
-  if (rank < rt.world.rank) {
+  if (!rt.trial && rank < rt.world.rank) {
     overtakes += rt.world.rank - rank;
     const gained = 180 * (rt.world.rank - rank);
     rt.score += gained;

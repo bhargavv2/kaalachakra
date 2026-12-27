@@ -624,8 +624,8 @@ export class ArcadeScene3D implements ArcadeRenderer {
     if (!reduced && s.phase !== 'paused') this.time += dt;
     const t = this.time;
 
-    // Show only active game's 3D world when in gameplay/paused/round_over; hide in lobby
-    const showWorld = s.phase !== 'lobby' && s.phase !== 'summary';
+    // Show only active game's 3D world when in trial/gameplay/paused/round_over; hide in login/lobby
+    const showWorld = s.phase !== 'login' && s.phase !== 'lobby';
     for (const [id, root] of this.worldRoots.entries()) {
       root.visible = showWorld && id === s.activeGame;
     }
@@ -665,7 +665,7 @@ export class ArcadeScene3D implements ArcadeRenderer {
     // Animate spectators
     const activeCrowd = this.spectators.get(s.activeGame) ?? [];
     for (const p of activeCrowd) {
-      if (!reduced && s.phase === 'playing') {
+      if (!reduced && (s.phase === 'playing' || s.phase === 'trial')) {
         const wave = Math.sin(t * 7 + p.phase);
         p.armL.rotation.z = 0.6 + wave * 0.5;
         p.armR.rotation.z = -0.6 - wave * 0.5;

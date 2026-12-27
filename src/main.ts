@@ -10,9 +10,6 @@ import { createArcadeRenderer } from './view/index.ts';
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('KAALACHAKRA requires #app root.');
 
-const params = new URLSearchParams(window.location.search);
-const sharedDailySeed = params.get('daily');
-
 const backdrop = document.createElement('div');
 backdrop.className = 'festival-backdrop';
 backdrop.setAttribute('aria-hidden', 'true');
@@ -32,10 +29,7 @@ stage.setAttribute('aria-label', 'KAALACHAKRA interactive festival 3D arena');
 app.append(stage);
 
 const sound = new SoundEngine();
-const controller = new ArcadeController({
-  soundEngine: sound,
-  initialSeed: sharedDailySeed ?? undefined,
-});
+const controller = new ArcadeController({ soundEngine: sound });
 
 const motionPref = window.matchMedia('(prefers-reduced-motion: reduce)');
 if (motionPref.matches) controller.setReducedMotion(true);
@@ -143,10 +137,6 @@ window.addEventListener('pointercancel', stopDrag);
 app.addEventListener('pointerdown', () => sound.unlock());
 app.addEventListener('keydown', () => sound.unlock());
 controller.mount();
-
-if (sharedDailySeed) {
-  controller.startDailyChallenge(sharedDailySeed);
-}
 
 let lastTs: number | null = null;
 let rafId = 0;
