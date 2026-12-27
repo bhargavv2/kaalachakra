@@ -138,7 +138,13 @@ const onKeyDown = (event: KeyboardEvent): void => {
   if (
     event.code === "Space" &&
     (!snapshot.sim.actors[snapshot.sim.activeRole]?.atStation ||
-      snapshot.sim.activeRoleIndex === snapshot.chapter.roles.length - 1)
+      snapshot.sim.activeRoleIndex === snapshot.chapter.roles.length - 1 ||
+      (snapshot.sim.activeRole === "diwali" &&
+        snapshot.chapter.hasMirror &&
+        snapshot.sim.mirrorDirection !== "north") ||
+      (snapshot.sim.activeRole === "sankranti" &&
+        snapshot.chapter.hasKiteLine &&
+        snapshot.sim.kiteLine !== "long"))
   )
     return;
   if (event.code === "Period") {

@@ -228,12 +228,12 @@ export class Backdrop3D {
 
     this.panels.forEach((panel, i) => {
       if (isGallery) {
-        // 3D Panorama Gallery placing all 4 flush-framed paintings neatly around the viewport
+        // 3D Panorama Gallery keeping all 4 flush-framed paintings (including Sankranti) clearly visible beside the dialog
         const compact = this.camera.aspect < 1.1;
-        const xOffsets = compact ? [-1.8, 1.8, -1.8, 1.8] : [-4.5, 4.6, -1.35, 4.7];
-        const yOffsets = compact ? [2.5, 2.5, -2.5, -2.5] : [2.1, 2.05, -2.15, -2.1];
-        const zOffsets = [-1.4, -1.0, -1.5, -1.1];
-        const yawOffsets = [0.28, -0.28, 0.18, -0.3];
+        const xOffsets = compact ? [-1.8, 1.8, -1.8, 1.8] : [-0.45, 5.1, -0.35, 5.1];
+        const yOffsets = compact ? [2.5, 2.5, -2.5, -2.5] : [2.15, 2.1, -2.15, -2.1];
+        const zOffsets = [-1.4, -1.0, -1.4, -1.1];
+        const yawOffsets = compact ? [0.28, -0.28, 0.18, -0.3] : [0.22, -0.28, 0.22, -0.28];
         const pitchOffsets = [-0.08, -0.07, 0.08, 0.07];
         const sway = this.reducedMotion ? 0 : Math.sin(t * 0.7 + i * 1.4) * 0.1;
         const highlighted = i === spotlightIdx;
@@ -241,10 +241,10 @@ export class Backdrop3D {
         panel.targetPos.set(
           xOffsets[i],
           yOffsets[i] + sway,
-          zOffsets[i] + (highlighted ? 0.85 : 0),
+          zOffsets[i] + (highlighted ? 0.95 : 0),
         );
         panel.targetRot.set(pitchOffsets[i] * (highlighted ? 0.55 : 1), yawOffsets[i] * (highlighted ? 0.65 : 1), 0);
-        const baseScale = compact ? 0.48 : 0.74;
+        const baseScale = compact ? 0.48 : 0.68;
         const s = highlighted ? baseScale * 1.16 : baseScale;
         panel.targetScale.set(s, s, s);
         panel.frameMat.emissiveIntensity += ((highlighted ? 0.7 : 0.25) - panel.frameMat.emissiveIntensity) * lerpFactor;

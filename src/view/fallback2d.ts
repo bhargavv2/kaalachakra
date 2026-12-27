@@ -259,10 +259,26 @@ export class Fallback2DRenderer implements CourtyardRenderer {
     c.strokeStyle = '#ffe484';
     c.stroke();
 
-    if (s.progress.coachEnabled && (s.phase === 'playing' || s.phase === 'title')) {
+    if (s.progress.coachEnabled && (s.phase === 'playing' || s.phase === 'paused' || s.phase === 'title')) {
       const target = nextMoveTarget(s);
       c.lineWidth = 0.05;
-      this.ellipse(target.x, target.z, 0.39, 0.39, '#ffd56b', true);
+      this.ellipse(target.goalX, target.goalZ, 0.39, 0.39, '#ffd56b', true);
+      for (const step of target.path.slice(0, 6)) {
+        const mx = (step.from[0] + step.pos[0]) * 0.5;
+        const mz = (step.from[1] + step.pos[1]) * 0.5;
+        const ang = Math.atan2(step.pos[1] - step.from[1], step.pos[0] - step.from[0]);
+        c.save();
+        c.translate(mx, mz);
+        c.rotate(ang);
+        c.fillStyle = '#ffe484';
+        c.beginPath();
+        c.moveTo(0.18, 0);
+        c.lineTo(-0.1, -0.12);
+        c.lineTo(-0.1, 0.12);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
     }
 
     const actors = s.sim.actorList

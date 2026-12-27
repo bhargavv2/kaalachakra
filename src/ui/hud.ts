@@ -58,6 +58,7 @@ export class GameHUD {
   private selected: ChapterId;
   private spotlight: RoleId = "holi";
   private titleVisible = false;
+  private awaitingContinue = false;
   private lowQuality = false;
   private renderKey = "";
   private unsubscribe: () => void;
@@ -108,7 +109,7 @@ export class GameHUD {
   private title(): string {
     const lore = FESTIVAL_LORE[this.spotlight];
     const spotMeta = ROLE_METADATA[this.spotlight];
-    return `<section class="sheet title-sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title"><div class="festival-showcase" aria-label="Festival 3D emblems">${(["holi", "diwali", "sankranti", "onam"] as const).map((r) => `<button type="button" data-action="preview-${r}" class="showcase-item" style="--role:${ROLE_METADATA[r].palette.primary}" aria-pressed="${this.spotlight === r}">${festivalObject3D(r)}<span>${ROLE_METADATA[r].name}</span></button>`).join("")}</div><p class="festival-lore" style="--role:${spotMeta.palette.primary}"><strong>${spotMeta.name} · ${lore.season}</strong> — ${lore.power}</p><p class="eyebrow">A courtyard outside time</p><h1 id="overlay-title">KAALACHAKRA</h1><p class="subtitle">Gather each festival’s offerings, weave echoes around the courtyard, and unite all four seasons.</p><div class="howto-box" aria-label="How to Play"><strong>How to Play · 60s Echoes</strong><ul><li><b>Move:</b> Press <kbd>WASD</kbd>, <kbd>Arrows</kbd>, or tap the pulsing D-Pad button (<kbd>.</kbd> waits).</li><li><b>Collect &amp; Seal:</b> Follow the glowing beacon to 2 offerings, reach your plinth, and press <kbd>Space</kbd>.</li><li><b>Unite:</b> Use <kbd>E</kbd> on mirrors &amp; kites so all seasons hold stations together for 2s!</li></ul></div><div class="chapters" aria-label="Choose a chapter">${CHAPTER_IDS.map(
+    return `<section class="sheet title-sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title"><div class="festival-showcase" aria-label="Festival 3D emblems">${(["holi", "diwali", "sankranti", "onam"] as const).map((r) => `<button type="button" data-action="preview-${r}" class="showcase-item" style="--role:${ROLE_METADATA[r].palette.primary}" aria-pressed="${this.spotlight === r}">${festivalObject3D(r)}<span>${ROLE_METADATA[r].name}</span></button>`).join("")}</div><p class="festival-lore" style="--role:${spotMeta.palette.primary}"><strong>${spotMeta.name} · ${lore.season}</strong> — ${lore.power}</p><p class="eyebrow">A courtyard outside time</p><h1 id="overlay-title">KAALACHAKRA</h1><p class="subtitle">Gather each festival’s offerings, weave echoes around the courtyard, and unite all four seasons.</p><div class="chapters" aria-label="Choose a chapter">${CHAPTER_IDS.map(
       (id) => {
         const done = this.snapshot.progress.completedChapters.includes(id);
         const stars = this.snapshot.progress.bestStars[id] ?? 0;
@@ -125,7 +126,7 @@ export class GameHUD {
     ).join("")}</div>${this.settings()}${button("begin", "Begin", 'class="primary begin"')}</section>`;
   }
 
-  private play(): string {
+  private play(briefing = false): string {
     const { chapter, sim, sealedTapes } = this.snapshot;
     const role = ROLE_METADATA[sim.activeRole];
     const totalSeconds = Math.round(TOTAL_TICKS / 60);
@@ -136,7 +137,10 @@ export class GameHUD {
         : sim.activeRole === "sankranti" && chapter.hasKiteLine
           ? "Extend Kite (E)"
           : "";
-    return `<div class="play-hud"><header class="top-bar glass"><div class="identity"><span class="chapter-badge">Chapter ${["", "I", "II", "III"][chapter.id]}</span><span class="role-pill" style="--role:${role.palette.primary}"><i></i>${icon(sim.activeRole)}<span>You • ${role.name}</span></span></div><div class="coach-box"><span class="step-badge"></span><p class="instruction" role="status" aria-live="polite"></p></div><div class="utilities"><div class="stats-pills"><span class="relic-pill" aria-label="Offerings collected">Offerings <strong>0/${totalRelics}</strong></span><span class="score-pill" aria-label="Score">Score <strong>0</strong></span></div><span class="timer" aria-label="Time remaining">${totalSeconds.toFixed(1)}s</span>${button("mute", "Mute <kbd>M</kbd>", `aria-label="Mute" aria-pressed="${this.snapshot.muted}"`)}${button("pause", "Pause <kbd>Esc</kbd>", 'aria-label="Pause"')}</div></header><section class="timeline glass" aria-label="${totalSeconds}-second take timeline"><div class="timeline-label"><span>0s</span><span class="take-label">Echo Timeline · Role ${sim.activeRoleIndex + 1} of ${chapter.roles.length}</span><span>${totalSeconds}s</span></div><div class="time-track" role="progressbar" aria-label="Elapsed take time" aria-valuemin="0" aria-valuemax="${totalSeconds}"><div class="time-fill"></div></div><div class="echoes">${sealedTapes.map((tape) => `<div class="echo-row" style="--role:${ROLE_METADATA[tape.role].palette.primary}"><span>${ROLE_METADATA[tape.role].name}</span><div class="echo-track">${tape.arrivalSlot === null ? "" : `<i style="left:${(tape.arrivalSlot / SLOTS_PER_TAKE) * 100}%" title="Arrives at ${(tape.arrivalSlot / 6).toFixed(1)}s"></i>`}</div><span>Sealed</span></div>`).join("")}</div><div class="harmony" hidden><span>Hold harmony...</span><progress max="120" value="0" aria-label="Two-second harmony hold"></progress></div></section><footer class="control-dock"><div class="dpad glass" aria-label="Movement controls"><span class="dpad-hint">Move: WASD · Arrows · Tap</span>${(["U", "L", "D", "R"] as Direction[]).map((d, i) => button(`move-${d}`, `<span>${["↑", "←", "↓", "→"][i]}</span><kbd>${["W", "A", "S", "D"][i]}</kbd>`, `class="direction dir-${d}" data-direction="${d}" aria-label="${["Up", "Left", "Down", "Right"][i]}"`)).join("")}${button("wait", "Wait <kbd>.</kbd>", 'class="wait"')}</div><div class="actions glass">${button("seal", "Seal Echo <kbd>Space</kbd>", 'class="seal primary" aria-label="Seal Echo (Space)"')}${interaction ? button("interact", interaction, 'class="interact"') : ""}<div class="secondary-actions">${button("undo", "Undo <kbd>Backspace</kbd>", `aria-label="Undo (Backspace)" ${sealedTapes.length ? "" : "disabled"}`)}${button("restart", "Restart <kbd>R</kbd>", 'aria-label="Restart (R)"')}</div></div></footer></div>`;
+    const continueBanner = briefing
+      ? `<section class="continue-bar glass" role="dialog" aria-modal="false" aria-label="Ready to play"><p><strong>Follow the glowing arrows</strong> toward each offering &amp; station column for every move.</p>${button("continue", "Continue", 'class="primary"')}</section>`
+      : "";
+    return `<div class="play-hud${briefing ? " briefing-active" : ""}"><header class="top-bar glass"><div class="identity"><span class="chapter-badge">Chapter ${["", "I", "II", "III"][chapter.id]}</span><span class="role-pill" style="--role:${role.palette.primary}"><i></i>${icon(sim.activeRole)}<span>You • ${role.name}</span></span></div><div class="coach-box"><span class="step-badge"></span><p class="instruction" role="status" aria-live="polite"></p></div><div class="utilities"><div class="stats-pills"><span class="relic-pill" aria-label="Offerings collected">Offerings <strong>0/${totalRelics}</strong></span><span class="score-pill" aria-label="Score">Score <strong>0</strong></span></div><span class="timer" aria-label="Time remaining">${totalSeconds.toFixed(1)}s</span>${button("mute", "Mute <kbd>M</kbd>", `aria-label="Mute" aria-pressed="${this.snapshot.muted}"`)}${button("pause", "Pause <kbd>Esc</kbd>", 'aria-label="Pause"')}</div></header><section class="timeline glass" aria-label="${totalSeconds}-second take timeline"><div class="timeline-label"><span>0s</span><span class="take-label">Echo Timeline · Role ${sim.activeRoleIndex + 1} of ${chapter.roles.length}</span><span>${totalSeconds}s</span></div><div class="time-track" role="progressbar" aria-label="Elapsed take time" aria-valuemin="0" aria-valuemax="${totalSeconds}"><div class="time-fill"></div></div><div class="echoes">${sealedTapes.map((tape) => `<div class="echo-row" style="--role:${ROLE_METADATA[tape.role].palette.primary}"><span>${ROLE_METADATA[tape.role].name}</span><div class="echo-track">${tape.arrivalSlot === null ? "" : `<i style="left:${(tape.arrivalSlot / SLOTS_PER_TAKE) * 100}%" title="Arrives at ${(tape.arrivalSlot / 6).toFixed(1)}s"></i>`}</div><span>Sealed</span></div>`).join("")}</div><div class="harmony" hidden><span>Hold harmony...</span><progress max="120" value="0" aria-label="Two-second harmony hold"></progress></div></section>${continueBanner}<footer class="control-dock"><div class="dpad glass" aria-label="Movement controls"><span class="dpad-hint">Move: WASD · Arrows · Tap</span>${(["U", "L", "D", "R"] as Direction[]).map((d, i) => button(`move-${d}`, `<span>${["↑", "←", "↓", "→"][i]}</span><kbd>${["W", "A", "S", "D"][i]}</kbd>`, `class="direction dir-${d}" data-direction="${d}" aria-label="${["Up", "Left", "Down", "Right"][i]}"`)).join("")}${button("wait", "Wait <kbd>.</kbd>", 'class="wait"')}</div><div class="actions glass">${button("seal", "Seal Echo <kbd>Space</kbd>", 'class="seal primary" aria-label="Seal Echo (Space)"')}${interaction ? button("interact", interaction, 'class="interact"') : ""}<div class="secondary-actions">${button("undo", "Undo <kbd>Backspace</kbd>", `aria-label="Undo (Backspace)" ${sealedTapes.length ? "" : "disabled"}`)}${button("restart", "Restart <kbd>R</kbd>", 'aria-label="Restart (R)"')}</div></div></footer></div>`;
   }
 
   private modal(): string {
@@ -279,16 +283,19 @@ export class GameHUD {
   private render(): void {
     const s = this.snapshot;
     const title = this.isTitleVisible;
-    const playing = !title && (s.phase === "playing" || s.phase === "rewinding");
+    if (title || s.phase === "title") this.awaitingContinue = false;
+    if (s.phase === "playing" && this.renderKey.startsWith("briefing:")) this.awaitingContinue = false;
+    const briefing = !title && this.awaitingContinue && s.phase === "paused";
+    const playing = !title && (s.phase === "playing" || s.phase === "rewinding" || briefing);
     this.container.dataset.overlay = String(!playing);
     this.container.dataset.bgMode =
       title || s.phase === "finale" ? "quad" : s.sim.activeRole;
 
     const stage = this.container.querySelector<HTMLElement>(".canvas-stage");
-    if (stage) stage.inert = !playing;
+    if (stage) stage.inert = !playing || briefing;
     this.container.dataset.reducedMotion = String(s.reducedMotion);
     const key = [
-      title ? "title" : playing ? "play" : s.phase,
+      title ? "title" : briefing ? "briefing" : playing ? "play" : s.phase,
       s.chapter.id,
       s.sim.activeRole,
       s.sealedTapes.length,
@@ -307,7 +314,7 @@ export class GameHUD {
       this.releaseAll();
       this.renderKey = key;
       this.element.innerHTML = playing
-        ? this.play()
+        ? this.play(briefing)
         : `<div class="overlay">${title ? this.title() : this.modal()}</div>`;
       if (!playing && !wasDialog) this.returnFocus = active;
       if (focusAction && !focusAction.startsWith("preview-")) {
@@ -315,7 +322,9 @@ export class GameHUD {
       } else if (focusAction?.startsWith("preview-")) {
         this.element.querySelector<HTMLElement>(`[data-action="${focusAction}"]`)?.focus({ preventScroll: true });
       }
-      if (!playing && (!wasDialog || !this.element.contains(document.activeElement))) {
+      if (briefing) {
+        this.element.querySelector<HTMLElement>('[data-action="continue"]')?.focus({ preventScroll: true });
+      } else if (!playing && (!wasDialog || !this.element.contains(document.activeElement))) {
         (
           this.element.querySelector<HTMLElement>(".primary:not(:disabled)") ??
           this.element.querySelector<HTMLElement>("button:not(:disabled)")
@@ -357,12 +366,18 @@ export class GameHUD {
 
     const seal = this.element.querySelector<HTMLButtonElement>('[data-action="seal"]')!;
     const final = s.sim.activeRoleIndex === s.chapter.roles.length - 1;
-    seal.disabled = final || !actor?.atStation || s.phase !== "playing";
+    const needsMirror = s.sim.activeRole === "diwali" && s.chapter.hasMirror && s.sim.mirrorDirection !== "north";
+    const needsKite = s.sim.activeRole === "sankranti" && s.chapter.hasKiteLine && s.sim.kiteLine !== "long";
+    seal.disabled = final || !actor?.atStation || needsMirror || needsKite || s.phase !== "playing";
     seal.title = final
       ? "Hold your station to complete the harmony"
-      : seal.disabled
-        ? "Gather all offerings and reach your station to seal"
-        : "Preserve this path for the next take";
+      : needsMirror
+        ? "Press E to rotate the brass mirror north first"
+        : needsKite
+          ? "Press E to extend the kite line first"
+          : seal.disabled
+            ? "Gather all offerings and reach your station to seal"
+            : "Preserve this path for the next take";
 
     this.element
       .querySelectorAll<HTMLButtonElement>(
@@ -382,7 +397,7 @@ export class GameHUD {
     this.element.querySelectorAll<HTMLElement>("[data-recommended]").forEach((el) => {
       delete el.dataset.recommended;
     });
-    if (s.phase === "playing" && coach.recommendedControl) {
+    if ((s.phase === "playing" || briefing) && coach.recommendedControl) {
       const selector =
         coach.recommendedControl === "wait" ||
         coach.recommendedControl === "interact" ||
@@ -390,7 +405,7 @@ export class GameHUD {
           ? `[data-action="${coach.recommendedControl}"]`
           : `[data-direction="${coach.recommendedControl}"]`;
       const target = this.element.querySelector<HTMLElement>(selector);
-      if (target && !target.hasAttribute("disabled")) {
+      if (target && (!target.hasAttribute("disabled") || briefing)) {
         target.dataset.recommended = "true";
       }
     }
@@ -402,6 +417,11 @@ export class GameHUD {
     const action = target.dataset.action!;
     if (action.startsWith("preview-")) {
       this.spotlight = action.slice(8) as RoleId;
+      if (this.spotlight === "sankranti" && this.selected < 2) {
+        this.selected = 2;
+      } else if (this.spotlight === "onam") {
+        this.selected = 3;
+      }
       this.options.onSpotlightChange?.(this.spotlight);
       this.render();
       return;
@@ -420,10 +440,17 @@ export class GameHUD {
       case "begin":
       case "again":
         this.titleVisible = false;
+        this.awaitingContinue = true;
         this.options.onTitleChange?.(false);
         this.controller.startChapter(action === "again" ? 1 : this.selected);
+        this.controller.pause();
+        break;
+      case "continue":
+        this.awaitingContinue = false;
+        this.controller.resume();
         break;
       case "title":
+        this.awaitingContinue = false;
         this.controller.pause();
         this.titleVisible = true;
         this.options.onTitleChange?.(true);

@@ -42,8 +42,16 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
     await page.screenshot({ path: 'docs/opening.png' });
     await page.getByRole('button', { name: 'Reduced Motion' }).click();
 
+    // Verify Sankranti badge selects Chapter II cleanly, then run Chapter I -> II -> III
+    await page.locator('[data-action="preview-sankranti"]').click();
+    await expect(page.getByRole('button', { name: /II • Turn the Light/ })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: /I • Powder and Flame/ }).click();
+
     await page.getByRole('button', { name: 'Begin', exact: true }).click();
     await waitForText(page, 'You • Holi');
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+    await expect(page.locator('button[data-recommended="true"]')).toHaveAttribute('data-direction', 'L');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
     // Chapter I: Holi gathers 2 offerings + station -> Seal; Diwali gathers 2 offerings + station -> Next
     await followCoachUntil(page, 'Leave your colour here. Press Space.');
@@ -62,8 +70,10 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
 
     await waitForText(page, 'You • Diwali');
     await followCoachUntil(page, 'Rotate the brass mirror north (E) before sealing.');
+    await expect(page.getByRole('button', { name: /Seal Echo/ })).toBeDisabled();
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(200);
+    await expect(page.getByRole('button', { name: /Seal Echo/ })).toBeEnabled();
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Sankranti');
@@ -77,8 +87,10 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
 
     await waitForText(page, 'You • Diwali');
     await followCoachUntil(page, 'Rotate the brass mirror north (E) before sealing.');
+    await expect(page.getByRole('button', { name: /Seal Echo/ })).toBeDisabled();
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(200);
+    await expect(page.getByRole('button', { name: /Seal Echo/ })).toBeEnabled();
     await page.keyboard.press('Space');
 
     await waitForText(page, 'You • Sankranti');
@@ -115,6 +127,8 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Begin', exact: true }).click();
     await waitForText(page, 'You • Holi');
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
     const metrics = await page.evaluate(() => {
       const stage = document.querySelector('.canvas-stage')?.getBoundingClientRect();
@@ -173,6 +187,8 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
     await page.getByRole('button', { name: 'Reduced Motion' }).click();
     await page.getByRole('button', { name: 'Begin', exact: true }).click();
     await waitForText(page, 'You • Holi');
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press('ArrowLeft');

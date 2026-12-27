@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { computeNextMovePlan } from '../game/levels.ts';
+import { computeNextMovePlan, type BfsPathStep } from '../game/levels.ts';
 import { sameGridPos, type ActorState, type RoleId, type SimulationSnapshot } from '../game/state.ts';
 
 export const ROLES: RoleId[] = ['holi', 'diwali', 'sankranti', 'onam'];
@@ -29,9 +29,12 @@ export const frameDelta = (dt: number) => (Number.isFinite(dt) ? Math.max(0, Mat
 export function nextMoveTarget(s: SimulationSnapshot): {
   x: number;
   z: number;
+  goalX: number;
+  goalZ: number;
   angle: number;
   isStation: boolean;
   isRelicGoal: boolean;
+  path: readonly BfsPathStep[];
 } {
   const plan = computeNextMovePlan(s.chapter, s.sim);
   const actor = s.sim.actors[s.sim.activeRole];
@@ -42,9 +45,12 @@ export function nextMoveTarget(s: SimulationSnapshot): {
   return {
     x: plan.nextCell[0],
     z: plan.nextCell[1],
+    goalX: plan.goalCell[0],
+    goalZ: plan.goalCell[1],
     angle,
     isStation: plan.distance === 0 && plan.goalKind === 'station',
     isRelicGoal: plan.goalKind === 'relic',
+    path: plan.path,
   };
 }
 
@@ -142,10 +148,12 @@ export class FestivalEffects {
   private readonly relicGroup = new THREE.Group();
   private readonly relicMeshes: Array<{ role: RoleId; idx: number; mesh: THREE.Group }> = [];
 
-  // Pulsing next-move waypoint beacon & directional floor chevron
+  // Pulsing next-move waypoint beacon & step-by-step column arrow path
   private readonly beaconGroup = new THREE.Group();
   private readonly beaconRing = flatRing(0.41, 0xffd56b, 0.052);
   private readonly beaconChevron: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>;
+  private readonly pathArrowGroup = new THREE.Group();
+  private readonly pathArrows: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>[] = [];
 
   constructor() {
     this.positions.fill(0);
@@ -338,7 +346,7 @@ export class FestivalEffects {
     });
     this.root.add(this.relicGroup);
 
-    // Next-Move Tile Waypoint Beacon
+    // Next-Move Tile Waypoint Beacon + Courtyard Column Arrow Path
     this.beaconRing.position.y = 0.18;
     this.beaconChevron = new THREE.Mesh(
       new THREE.ConeGeometry(0.19, 0.4, 4),
@@ -348,6 +356,20 @@ export class FestivalEffects {
     this.beaconChevron.position.y = 0.4;
     this.beaconGroup.add(this.beaconRing, this.beaconChevron);
     this.root.add(this.beaconGroup);
+
+    const arrowGeo = new THREE.ConeGeometry(0.14, 0.3, 4);
+    for (let i = 0; i < 8; i++) {
+      const arrow = new THREE.Mesh(
+        arrowGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.88 }),
+      );
+      arrow.rotation.x = Math.PI / 2;
+      arrow.position.y = 0.3;
+      arrow.visible = false;
+      this.pathArrows.push(arrow);
+      this.pathArrowGroup.add(arrow);
+    }
+    this.root.add(this.pathArrowGroup);
   }
 
   private buildKite(group: THREE.Group, bodyColor: number, trimColor: number, size: number): void {
@@ -451,22 +473,42 @@ export class FestivalEffects {
       }
     }
 
-    // Next-Move Waypoint Beacon
-    const showBeacon = s.progress.coachEnabled && (s.phase === 'playing' || s.phase === 'title');
+    // Next-Move Waypoint Beacon & Column Path Arrows
+    const showBeacon = s.progress.coachEnabled && (s.phase === 'playing' || s.phase === 'paused' || s.phase === 'title');
     this.beaconGroup.visible = showBeacon;
+    this.pathArrowGroup.visible = showBeacon;
+    this.pathArrows.forEach((a) => {
+      a.visible = false;
+    });
     if (showBeacon) {
       const target = nextMoveTarget(s);
       const lunge = reduced ? 0 : Math.sin(t * 5.5) * 0.11;
-      this.beaconGroup.position.set(target.x, 0, target.z);
+      this.beaconGroup.position.set(target.goalX, 0, target.goalZ);
       const pulse = reduced ? 1 : 1 + Math.sin(t * 5.5) * 0.12;
       this.beaconRing.scale.setScalar(pulse);
-      this.beaconChevron.visible = !target.isStation;
+      this.beaconChevron.visible = !target.isStation && target.path.length === 0;
       this.beaconChevron.rotation.y = target.angle;
       this.beaconChevron.position.set(
         Math.sin(target.angle) * lunge,
         reduced ? 0.38 : 0.38 + Math.sin(t * 5.5) * 0.06,
         Math.cos(target.angle) * lunge,
       );
+
+      target.path.slice(0, this.pathArrows.length).forEach((step, idx) => {
+        const arrow = this.pathArrows[idx];
+        const dx = step.pos[0] - step.from[0];
+        const dz = step.pos[1] - step.from[1];
+        const ang = Math.atan2(dx, dz);
+        const wave = reduced ? 0 : Math.sin(t * 6 - idx * 0.8) * 0.06;
+        arrow.visible = true;
+        arrow.rotation.y = ang;
+        arrow.position.set(
+          (step.from[0] + step.pos[0]) * 0.5 + Math.sin(ang) * wave,
+          0.32,
+          (step.from[1] + step.pos[1]) * 0.5 + Math.cos(ang) * wave,
+        );
+        arrow.material.opacity = idx === 0 ? 0.96 : 0.72;
+      });
     }
 
     // Diwali mirror + dual-layer light beam

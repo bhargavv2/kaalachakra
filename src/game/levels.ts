@@ -221,6 +221,12 @@ export function isWalkableForChapter(chapter: ChapterConfig, x: number, z: numbe
   return isInCourtyardBounds(x, z) && !isPillarCell(chapter, [x, z]);
 }
 
+export interface BfsPathStep {
+  readonly from: GridPos;
+  readonly pos: GridPos;
+  readonly dir: Direction;
+}
+
 export interface BfsNextStep {
   readonly nextCell: GridPos;
   readonly direction: Direction | null;
@@ -228,6 +234,7 @@ export interface BfsNextStep {
   readonly goalKind: 'relic' | 'station';
   readonly goalCell: GridPos;
   readonly blockedByGate: boolean;
+  readonly path: readonly BfsPathStep[];
 }
 
 const ORDERED_DIRS: readonly Direction[] = ['L', 'R', 'U', 'D'];
@@ -269,6 +276,7 @@ export function computeNextMovePlan(chapter: ChapterConfig, sim: SimState): BfsN
       goalKind,
       goalCell,
       blockedByGate: false,
+      path: [],
     };
   }
 
@@ -281,10 +289,10 @@ export function computeNextMovePlan(chapter: ChapterConfig, sim: SimState): BfsN
     return true;
   };
 
-  const bfs = (ignoreClosedGates: boolean): { dir: Direction; next: GridPos; dist: number } | null => {
-    const queue: Array<{ pos: GridPos; firstDir: Direction | null; firstCell: GridPos | null; dist: number }> = [
-      { pos: start, firstDir: null, firstCell: null, dist: 0 },
-    ];
+  const bfs = (
+    ignoreClosedGates: boolean,
+  ): { dir: Direction; next: GridPos; dist: number; steps: BfsPathStep[] } | null => {
+    const queue: Array<{ pos: GridPos; steps: BfsPathStep[] }> = [{ pos: start, steps: [] }];
     const visited = new Set<string>([gridKey(start)]);
 
     while (queue.length > 0) {
@@ -297,13 +305,11 @@ export function computeNextMovePlan(chapter: ChapterConfig, sim: SimState): BfsN
           continue;
         }
         visited.add(key);
-        const firstDir = current.firstDir ?? dir;
-        const firstCell = current.firstCell ?? next;
-        const dist = current.dist + 1;
+        const steps = [...current.steps, { from: current.pos, pos: next, dir }];
         if (sameGridPos(next, goalCell)) {
-          return { dir: firstDir, next: firstCell, dist };
+          return { dir: steps[0].dir, next: steps[0].pos, dist: steps.length, steps };
         }
-        queue.push({ pos: next, firstDir, firstCell, dist });
+        queue.push({ pos: next, steps });
       }
     }
     return null;
@@ -318,6 +324,7 @@ export function computeNextMovePlan(chapter: ChapterConfig, sim: SimState): BfsN
       goalKind,
       goalCell,
       blockedByGate: false,
+      path: openPath.steps,
     };
   }
 
@@ -330,6 +337,7 @@ export function computeNextMovePlan(chapter: ChapterConfig, sim: SimState): BfsN
       goalKind,
       goalCell,
       blockedByGate: gatedPath.dist === 2 || gatedPath.dist === 1,
+      path: [],
     };
   }
 
@@ -340,5 +348,6 @@ export function computeNextMovePlan(chapter: ChapterConfig, sim: SimState): BfsN
     goalKind,
     goalCell,
     blockedByGate: false,
+    path: [],
   };
 }
