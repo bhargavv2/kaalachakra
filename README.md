@@ -1,6 +1,6 @@
 # KAALACHAKRA
 
-> **Playable Release**: *Pending live deployment URL*
+> **Playable Release**: [https://kaalachakra-chi.vercel.app](https://kaalachakra-chi.vercel.app)
 
 ![KAALACHAKRA Opening Courtyard](docs/opening.png)
 
