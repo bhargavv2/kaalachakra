@@ -25,10 +25,14 @@ The four traditions—inspired by regional celebrations across India—remain cu
 
 ## Gameplay Features & Controls
 
+- **7×7 Sculpted Courtyard & Pillars**: Navigate a 39-cell sandstone courtyard with carved sanctum walls and garden pillars guarding each gated crossing.
+- **Festival Offerings & Resonance Score**: Gather each festival’s two courtyard offerings before activating your station, earning resonance points and a 1–3 star rating per chapter.
+- **Live BFS Move Coach & 3D Waypoint Beacon**: Real-time shortest-path guidance (`← / → / ↑ / ↓`) highlights both the next courtyard tile in 3D and the recommended control button on screen.
+- **Festival Background Artworks**: Original illustrated backdrops for Holi, Diwali, Sankranti, and Onam (`public/backgrounds/`) frame the floating 3D courtyard diorama.
 - **Three-Chapter Open Campaign**: All three chapters are unlocked from the start so players can start with any season or progress sequentially:
-  - **I • Powder and Flame** — Two roles (Holi, Diwali). Introduces echo sealing, gate prerequisites, and simultaneous station harmony.
+  - **I • Powder and Flame** — Two roles (Holi, Diwali). Gather Gulal bowls and Golden Diyas across the courtyard and harmonize both stations.
   - **II • Turn the Light** — Three roles (Holi, Diwali, Sankranti). Introduces the rotatable brass mirror at the east station with dotted beam previews.
-  - **III • Four Seasons at Once** — Four roles (Holi, Diwali, Sankranti, Onam). Combines mirror orientation with short vs. long kite-line shadow alignment and full mandala illumination.
+  - **III • Four Seasons at Once** — Four roles (Holi, Diwali, Sankranti, Onam). Combines offerings, mirror orientation, short vs. long kite-line shadow alignment, and full mandala illumination.
 
 ### Controls & Accessibility
 
