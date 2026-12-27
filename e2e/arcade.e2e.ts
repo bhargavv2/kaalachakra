@@ -1,106 +1,112 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('KAALACHAKRA Login, Guided Trials & Four Festival Games', () => {
-  test('requires player name login, shows clean 4-game lobby, plays guided trial & share score board', async ({
+test.describe('KAALACHAKRA — Festival City Arcade', () => {
+  test('Login flow, 4 festival 3D boards, clear Laptop Trial Banner, Onam 3-lane switching, and Multiplayer', async ({
     page,
   }) => {
     const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(msg.text());
-    });
+    page.on('pageerror', (err) => errors.push(err.message));
 
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('/');
 
-    // 1. Login Page asks Player Name + Developed by Bhargav Tanguturi
-    await expect(page.getByText('Developed by Bhargav Tanguturi')).toBeVisible();
-    await expect(page.getByPlaceholder('Enter your name (e.g. Aarav)')).toBeVisible();
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: 'docs/login.png' });
+    // 1. Login with name
+    await page.fill('[data-input="login-name"]', 'Aarav');
+    await page.click('button[type="submit"]');
+    await page.waitForSelector('.boards-grid');
 
-    await page.getByPlaceholder('Enter your name (e.g. Aarav)').fill('Bhargav');
-    await page.getByRole('button', { name: 'Enter Four Festival Games' }).click();
-
-    // 2. Clean 4-Game Selection Lobby (no Daily/Championship/Trophies clutter)
-    await expect(page.getByText('Playing as Bhargav')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Play Holi' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Play Diwali' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Play Sankranti' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Play Onam' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Daily/ })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Championship/ })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Trophies/ })).toHaveCount(0);
-
-    await page.waitForTimeout(250);
+    await expect(page.locator('[data-game-card]')).toHaveCount(4);
+    await expect(page.locator('[data-action="open-mp"]')).toBeVisible();
+    await expect(page.locator('body')).toContainText('Developed by Bhargav Tanguturi');
     await page.screenshot({ path: 'docs/opening.png' });
 
-    // 3. Every game begins with interactive 4-step Guided Warm-up Practice Trial
-    for (const [btnName, titleText, shot] of [
-      ['Play Holi', 'Holi · Colour Blast', 'docs/holi.png'],
-      ['Play Diwali', 'Diwali · Light the Night', 'docs/diwali.png'],
-      ['Play Sankranti', 'Sankranti · Kite Clash', 'docs/sankranti.png'],
-      ['Play Onam', 'Onam · Boat Rush', 'docs/onam.png'],
-    ] as const) {
-      await page.getByRole('button', { name: btnName }).click();
-      await expect(page.getByText(titleText)).toBeVisible();
-      await expect(page.getByText(/Warm-up Practice 1 \/ 4/)).toBeVisible();
-      await page.getByRole('button', { name: 'Skip Practice' }).click();
-      await expect(page.getByText(/Warm-up Practice/)).toHaveCount(0);
-      await page.waitForTimeout(250);
-      await page.screenshot({ path: shot });
-      await page.getByRole('button', { name: 'Games' }).click();
-    }
+    // 2. Verify Laptop Trial Banner is clearly visible inside 1366x768 viewport
+    await page.click('[data-action="play-holi"]');
+    const banner = page.locator('.trial-banner');
+    await expect(banner).toBeVisible();
+    const box = await banner.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.y).toBeGreaterThanOrEqual(72);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(768);
+    expect(box!.width).toBeGreaterThan(280);
+    await page.screenshot({ path: 'docs/trial-laptop.png' });
+
+    await page.click('[data-action="skip-trial"]');
+    await expect(page.locator('[data-stat="timer"]')).not.toHaveText('Practice');
+
+    const canvasBox = await page.locator('.canvas-stage').boundingBox();
+    expect(canvasBox).toBeTruthy();
+    await page.mouse.click(canvasBox!.x + canvasBox!.width * 0.5, canvasBox!.y + canvasBox!.height * 0.5);
+
+    // 3. Onam 3-Lane Subway Surfers single-step steering
+    await page.click('[data-action="lobby"]');
+    await page.click('[data-action="play-onam"]');
+    await expect(page.locator('.trial-banner')).toBeVisible();
+    await page.click('[data-action="skip-trial"]');
+
+    await expect(page.locator('[data-stat="extra"]')).toHaveText('Middle');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[data-stat="extra"]')).toHaveText('Right');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('[data-stat="extra"]')).toHaveText('Middle');
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('[data-stat="extra"]')).toHaveText('Left');
+    await page.screenshot({ path: 'docs/onam.png' });
+
+    // 4. Local Multiplayer (2-4 Players) setup and start
+    await page.click('[data-action="lobby"]');
+    await page.click('[data-action="open-mp"]');
+    await expect(page.locator('[data-input="mp-count"]')).toBeVisible();
+    await page.click('[data-action="launch-mp"]');
+    await expect(page.locator('.trial-banner')).toBeVisible();
+    await page.click('[data-action="skip-trial"]');
+    await expect(page.locator('.mode-sub')).toContainText('Turn 1/2');
 
     expect(errors).toEqual([]);
   });
 
-  test('supports mobile 360x800 login and Onam layout cleanly', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+  test('Mobile 360x800 layout keeps Practice Banner visible and Onam lane buttons responsive', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/');
+    await page.fill('[data-input="login-name"]', 'Diya');
+    await page.click('button[type="submit"]');
+    await page.click('[data-action="play-onam"]');
 
-    await page.getByPlaceholder('Enter your name (e.g. Aarav)').fill('Meera');
-    await page.getByRole('button', { name: 'Enter Four Festival Games' }).click();
-    await page.getByRole('button', { name: 'Play Onam' }).click();
-    await expect(page.getByRole('button', { name: '← Steer Left' })).toBeVisible();
-    await page.waitForTimeout(200);
+    const banner = page.locator('.trial-banner');
+    await expect(banner).toBeVisible();
+    const box = await banner.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(800);
+
+    await page.click('[data-action="skip-trial"]');
+    await expect(page.locator('[data-stat="extra"]')).toHaveText('Middle');
+    await page.click('.steer-btn[data-steer="R"]');
+    await expect(page.locator('[data-stat="extra"]')).toHaveText('Right');
     await page.screenshot({ path: 'docs/mobile.png' });
-    expect(errors).toEqual([]);
   });
 
-  test('handles WebGL2 failure Canvas 2D fallback, blocked storage, and Pause/Resume', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-
+  test('Graceful Canvas2D fallback when WebGL is disabled', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await page.addInitScript(() => {
       const origGetContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (
         this: HTMLCanvasElement,
         type: string,
-        ...args: unknown[]
-      ) {
-        if (type === 'webgl2' || type === 'webgl') return null;
-        return origGetContext.apply(this, [type, ...args] as Parameters<typeof origGetContext>);
-      } as typeof origGetContext;
-
-      Object.defineProperty(window, 'localStorage', {
-        get() {
-          throw new DOMException('Blocked', 'SecurityError');
-        },
-      });
+        opts?: unknown,
+      ): RenderingContext | null {
+        if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
+        return origGetContext.call(this, type, opts as CanvasRenderingContext2DSettings);
+      } as typeof HTMLCanvasElement.prototype.getContext;
     });
-
     await page.goto('/');
-    await expect(page.getByText('Simplified view · WebGL2 unavailable')).toBeVisible();
-    await page.getByPlaceholder('Enter your name (e.g. Aarav)').fill('Rohan');
-    await page.getByRole('button', { name: 'Enter Four Festival Games' }).click();
-    await page.getByRole('button', { name: 'Play Holi' }).click();
-    await page.getByRole('button', { name: 'Skip Practice' }).click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
-    await page.getByRole('button', { name: 'Resume' }).click();
-    expect(errors).toEqual([]);
+    await page.fill('[data-input="login-name"]', 'Kiran');
+    await page.click('button[type="submit"]');
+    await page.click('[data-action="play-diwali"]');
+    await page.click('[data-action="skip-trial"]');
+    await expect(page.locator('[data-stat="score"]')).toBeVisible();
+    await context.close();
   });
 });

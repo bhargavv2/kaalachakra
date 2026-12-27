@@ -22,6 +22,10 @@ export class ArcadeHUD {
   private spotlight: GameId = 'holi';
   private draftName = '';
   private loginError = '';
+  private mpOpen = false;
+  private mpCount = 2;
+  private mpNames = ['', 'Player 2', 'Player 3', 'Player 4'];
+  private mpGame: GameId = 'onam';
   private shareOpen = false;
   private copyNotice = '';
   private lowQuality = false;
@@ -44,6 +48,7 @@ export class ArcadeHUD {
     this.element.addEventListener('click', this.onClick, { signal });
     this.element.addEventListener('submit', this.onSubmit, { signal });
     this.element.addEventListener('input', this.onInput, { signal });
+    this.element.addEventListener('change', this.onChange, { signal });
     this.element.addEventListener('pointerdown', this.onPointerDown, { signal });
     window.addEventListener('pointerup', this.releaseSteer, { signal });
     window.addEventListener('pointercancel', this.releaseSteer, { signal });
@@ -91,6 +96,48 @@ export class ArcadeHUD {
     `;
   }
 
+  private renderMultiplayerModal(): string {
+    const p1Default = this.snapshot.save.playerName || 'Player 1';
+    const names = [
+      this.mpNames[0] || p1Default,
+      this.mpNames[1] || 'Player 2',
+      this.mpNames[2] || 'Player 3',
+      this.mpNames[3] || 'Player 4',
+    ];
+    return `
+      <div class="overlay">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mp-h">
+          <p class="eyebrow">Local Multiplayer · Pass &amp; Play</p>
+          <h2 id="mp-h">Play Together (2–4 Players)</h2>
+          <p>Take turns on this device on the exact same festival seed and crown a winner!</p>
+          <div class="mp-grid">
+            <label>Players
+              <select data-input="mp-count">
+                ${[2, 3, 4].map((n) => `<option value="${n}" ${this.mpCount === n ? 'selected' : ''}>${n} Players</option>`).join('')}
+              </select>
+            </label>
+            <label>Festival Game
+              <select data-input="mp-game">
+                ${GAME_IDS.map((id) => `<option value="${id}" ${this.mpGame === id ? 'selected' : ''}>${GAME_CATALOG[id].name} — ${GAME_CATALOG[id].subtitle}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="mp-names">
+            ${Array.from({ length: this.mpCount }, (_, idx) => `
+              <label>Player ${idx + 1}
+                <input type="text" data-input="mp-name-${idx}" maxlength="18" value="${escapeAttr(names[idx])}" />
+              </label>
+            `).join('')}
+          </div>
+          <div class="modal-btns">
+            ${button('launch-mp', 'Start Multiplayer Match', 'class="primary"')}
+            ${button('close-mp', 'Cancel')}
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
   private renderLobby(): string {
     const s = this.snapshot;
     return `
@@ -105,6 +152,7 @@ export class ArcadeHUD {
           </div>
           <div class="lobby-profile">
             <span class="player-welcome">Playing as <strong>${escapeHtml(s.save.playerName || 'Player')}</strong></span>
+            ${button('open-mp', '👥 Multiplayer (2–4)', 'class="mp-open-btn"')}
             ${button('switch-player', 'Change Name', 'class="ghost-btn"')}
             ${button('mute', s.save.muted ? 'Sound: Off' : 'Sound: On', `aria-pressed="${!s.save.muted}"`)}
             ${button('motion', 'Reduced Motion', `aria-pressed="${s.save.reducedMotion}"`)}
@@ -145,10 +193,11 @@ export class ArcadeHUD {
         </section>
 
         <footer class="lobby-footer">
-          <span>Every game includes a calm 4-move warm-up before the timer begins</span>
+          <span>Every game starts with an easy 4-step Practice Warm-up for all ages</span>
           <span>Developed by Bhargav Tanguturi</span>
         </footer>
       </div>
+      ${this.mpOpen ? this.renderMultiplayerModal() : ''}
     `;
   }
 
@@ -156,11 +205,14 @@ export class ArcadeHUD {
     const s = this.snapshot;
     const cat = GAME_CATALOG[s.activeGame];
     const isTrial = s.phase === 'trial';
-    const player = escapeHtml(s.save.playerName || 'Player');
+    const activePlayer =
+      s.mode === 'multiplayer'
+        ? `${escapeHtml(s.multiplayerPlayers[s.multiplayerTurnIndex] ?? 'Player')} (Turn ${s.multiplayerTurnIndex + 1}/${s.multiplayerPlayers.length})`
+        : escapeHtml(s.save.playerName || 'Player');
 
     const trialBanner = isTrial
       ? `
-        <div class="trial-banner glass" role="status" aria-live="polite">
+        <div class="trial-banner" role="status" aria-live="polite">
           <div class="trial-badge">Warm-up Practice ${s.trialStep + 1} / ${s.trialTotal}</div>
           <p>${cat.trialInstruction}</p>
           <div class="trial-progress"><span style="width:${(s.trialStep / s.trialTotal) * 100}%"></span></div>
@@ -172,7 +224,7 @@ export class ArcadeHUD {
     const showSteer = s.activeGame === 'sankranti' || s.activeGame === 'onam';
     const steerPad =
       s.activeGame === 'onam'
-        ? `<footer class="arcade-dock">${button('steer-L', '← Steer Left', 'class="steer-btn glass" data-steer="L"')}<span class="dock-tip glass">${cat.controlHint}</span>${button('steer-R', 'Steer Right →', 'class="steer-btn glass" data-steer="R"')}</footer>`
+        ? `<footer class="arcade-dock">${button('steer-L', '← Left Lane', 'class="steer-btn glass" data-steer="L"')}<span class="dock-tip glass">Subway-style 3 Lanes · Click Left or Right once</span>${button('steer-R', 'Right Lane →', 'class="steer-btn glass" data-steer="R"')}</footer>`
         : showSteer
           ? `<footer class="arcade-dock"><div class="kite-pad glass">${button('steer-U', '↑', 'data-steer="U"')}<div class="kite-row">${button('steer-L', '←', 'data-steer="L"')}${button('steer-D', '↓', 'data-steer="D"')}${button('steer-R', '→', 'data-steer="R"')}</div></div><span class="dock-tip glass">${cat.controlHint}</span></footer>`
           : `<footer class="arcade-dock"><span class="dock-tip glass">${cat.controlHint}</span></footer>`;
@@ -183,7 +235,7 @@ export class ArcadeHUD {
           <div class="arcade-id">
             ${icon(s.activeGame)}
             <div>
-              <span class="mode-sub">${player} · ${isTrial ? 'Guided Practice' : 'Live Match'}</span>
+              <span class="mode-sub">${activePlayer} · ${isTrial ? 'Guided Practice' : 'Live Match'}</span>
               <strong class="game-heading">${cat.name} · ${cat.subtitle}</strong>
             </div>
           </div>
@@ -262,6 +314,8 @@ export class ArcadeHUD {
       const r = s.lastResult;
       const cat = GAME_CATALOG[r.gameId];
       const stars = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
+      const isMp = s.mode === 'multiplayer';
+      const hasNextTurn = isMp && s.multiplayerTurnIndex + 1 < s.multiplayerPlayers.length;
 
       return `
         <div class="overlay">
@@ -271,8 +325,48 @@ export class ArcadeHUD {
             <div class="big-stars">${stars}</div>
             <p>${escapeHtml(r.detailLabel)}</p>
             <div class="modal-btns">
-              ${button('open-share', 'Share Score Card', 'class="primary"')}
-              ${button('restart', 'Play Again')}
+              ${
+                isMp
+                  ? button(
+                      'mp-next',
+                      hasNextTurn
+                        ? `Next Player: ${escapeHtml(s.multiplayerPlayers[s.multiplayerTurnIndex + 1])}`
+                        : 'View Multiplayer Winner',
+                      'class="primary"',
+                    )
+                  : button('open-share', 'Share Score Card', 'class="primary"')
+              }
+              ${!isMp ? button('restart', 'Play Again') : ''}
+              ${button('lobby', 'All Four Games')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    if (s.phase === 'mp_summary') {
+      const sorted = [...s.multiplayerStandings].sort((a, b) => b.score - a.score);
+      const winner = sorted[0];
+      if (this.shareOpen && winner) {
+        return this.renderShareBoard({
+          gameId: s.activeGame,
+          playerName: `${winner.name} (Winner)`,
+          score: winner.score,
+          stars: winner.stars,
+          maxCombo: 0,
+          detailLabel: `Won Multiplayer ${GAME_CATALOG[s.activeGame].name} (${sorted.length} Players)`,
+        });
+      }
+      return `
+        <div class="overlay">
+          <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-h">
+            <p class="eyebrow">Multiplayer Standings · ${GAME_CATALOG[s.activeGame].name}</p>
+            <h2 id="modal-h">${winner ? `${escapeHtml(winner.name)} Wins!` : 'Match Complete!'}</h2>
+            <ol class="podium-list">
+              ${sorted.map((p, idx) => `<li><strong>#${idx + 1} ${escapeHtml(p.name)}</strong><span>${p.score} pts · ${'★'.repeat(p.stars)}</span></li>`).join('')}
+            </ol>
+            <div class="modal-btns">
+              ${button('open-share', 'Share Winner Card', 'class="primary"')}
               ${button('lobby', 'All Four Games')}
             </div>
           </section>
@@ -294,11 +388,16 @@ export class ArcadeHUD {
     const key = [
       s.phase,
       s.activeGame,
+      s.mode,
       s.trialStep,
       s.save.playerName,
       s.save.muted,
       s.save.reducedMotion,
       this.loginError,
+      this.mpOpen,
+      this.mpCount,
+      this.mpGame,
+      s.multiplayerTurnIndex,
       this.shareOpen,
       this.copyNotice,
     ].join('|');
@@ -335,7 +434,8 @@ export class ArcadeHUD {
       const extraBox = this.element.querySelector('[data-stat-extra-box]');
       if (extraBox) {
         if (s.activeGame === 'onam' && s.onam) {
-          extraBox.innerHTML = `Rank <strong data-stat="extra">#${s.onam.rank}/4</strong>`;
+          const laneNames = ['Left', 'Middle', 'Right'];
+          extraBox.innerHTML = `Lane <strong data-stat="extra">${laneNames[s.onam.targetLane] ?? 'Middle'}</strong> · Rank <strong>#${s.onam.rank}/4</strong>`;
         } else if (s.activeGame === 'sankranti') {
           extraBox.innerHTML = `Shields <strong data-stat="extra">${'❤️'.repeat(s.shields)}</strong>`;
         } else if (s.activeGame === 'diwali' && s.diwali) {
@@ -361,11 +461,26 @@ export class ArcadeHUD {
 
   private onInput = (event: Event): void => {
     const target = event.target as HTMLInputElement;
-    if (target.dataset.input === 'login-name') {
+    const kind = target.dataset.input;
+    if (!kind) return;
+    if (kind === 'login-name') {
       this.draftName = target.value;
-      if (this.loginError && this.draftName.trim().length > 0) {
-        this.loginError = '';
-      }
+      if (this.loginError && this.draftName.trim().length > 0) this.loginError = '';
+    } else if (kind.startsWith('mp-name-')) {
+      const idx = Number(kind.slice(8));
+      this.mpNames[idx] = target.value;
+    }
+  };
+
+  private onChange = (event: Event): void => {
+    const target = event.target as HTMLSelectElement;
+    const kind = target.dataset.input;
+    if (kind === 'mp-count') {
+      this.mpCount = Number(target.value);
+      this.render();
+    } else if (kind === 'mp-game') {
+      this.mpGame = target.value as GameId;
+      this.render();
     }
   };
 
@@ -391,6 +506,28 @@ export class ArcadeHUD {
       return;
     }
     switch (action) {
+      case 'open-mp':
+        this.mpOpen = true;
+        this.render();
+        break;
+      case 'close-mp':
+        this.mpOpen = false;
+        this.render();
+        break;
+      case 'launch-mp': {
+        this.mpOpen = false;
+        const p1 = this.snapshot.save.playerName || 'Player 1';
+        const list = Array.from({ length: this.mpCount }, (_, i) =>
+          (this.mpNames[i] || (i === 0 ? p1 : `Player ${i + 1}`)).trim(),
+        );
+        this.controller.startMultiplayer(this.mpGame, list);
+        break;
+      }
+      case 'mp-next':
+        this.shareOpen = false;
+        this.copyNotice = '';
+        this.controller.nextMultiplayerTurn();
+        break;
       case 'switch-player':
         this.draftName = this.snapshot.save.playerName;
         this.controller.switchPlayer();
@@ -447,7 +584,21 @@ export class ArcadeHUD {
   };
 
   private downloadShareCard(): void {
-    const r = this.snapshot.lastResult;
+    const s = this.snapshot;
+    const r =
+      s.phase === 'mp_summary' && s.multiplayerStandings.length > 0
+        ? (() => {
+            const top = [...s.multiplayerStandings].sort((a, b) => b.score - a.score)[0];
+            return {
+              gameId: s.activeGame,
+              playerName: `${top.name} (Winner)`,
+              score: top.score,
+              stars: top.stars,
+              maxCombo: 0,
+              detailLabel: top.detailLabel,
+            };
+          })()
+        : s.lastResult;
     if (!r) return;
     const url = renderShareCardDataUrl(r);
     if (!url) return;
@@ -485,7 +636,9 @@ export class ArcadeHUD {
     if (!this.heldSteerBtn) return;
     const dir = this.heldSteerBtn.dataset.steer as 'L' | 'R' | 'U' | 'D';
     this.heldSteerBtn = null;
-    this.controller.pressButtonSteer(dir, false);
+    if (this.snapshot.activeGame !== 'onam') {
+      this.controller.pressButtonSteer(dir, false);
+    }
   };
 }
 

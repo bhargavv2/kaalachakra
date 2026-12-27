@@ -4,7 +4,7 @@
 
 ![KAALACHAKRA Login Experience](docs/login.png)
 
-**KAALACHAKRA — Festival City Arcade** is a clean, elder-and-family-friendly 3D desktop & mobile festival arcade game featuring four vibrant Indian celebrations—**Holi**, **Diwali**, **Makar Sankranti**, and **Onam**—with personal player login, an interactive 4-step Practice Trial before every round, high-`120 Hz` smooth Three.js physics, and downloadable PNG Score Cards.
+**KAALACHAKRA — Festival City Arcade** is a smooth, elder-and-family-friendly 3D festival arcade built for both **laptop/desktop** and **mobile** play. Enter your name at login, choose Solo or **2–4 Player Local Multiplayer**, warm up with a bright **4-step Guided Practice Trial**, compete across four Indian celebrations—**Holi**, **Diwali**, **Makar Sankranti**, and **Onam**—at `120 Hz`, and download celebratory PNG Score / Winner Cards.
 
 ---
 
@@ -12,30 +12,32 @@
 
 ```mermaid
 flowchart LR
-  Login["Player Login Page (src/ui/hud.ts)"] --> Lobby["4 Festival 3D Boards Lobby"]
-  Lobby --> Trial["Guided 4-Move Warm-up Trial (phase: trial)"]
+  Login["Player Login Page (src/ui/hud.ts)"] --> Lobby["4 Festival 3D Boards + 👥 Multiplayer (2–4)"]
+  Lobby --> Trial["High-Contrast Guided Practice Trial (phase: trial)"]
   Trial -->|"4 hits / pickups"| Controller["ArcadeController (Fixed 120 Hz Loop)"]
   Controller --> Holi["holiEngine.ts"]
   Controller --> Diwali["diwaliEngine.ts"]
   Controller --> Sankranti["sankrantiEngine.ts"]
-  Controller --> Onam["onamEngine.ts"]
+  Controller --> Onam["onamEngine.ts (3 Subway-Style Lanes)"]
   Controller --> Scene["ArcadeScene3D + Backdrop3D / Canvas 2D"]
   Controller --> Audio["Web Audio SoundEngine"]
-  Controller --> Share["Shareable PNG Score Card (shareCard.ts)"]
+  Controller --> MP["Multiplayer Winner Podium (mp_summary)"]
+  Controller --> Share["Shareable PNG Score / Winner Card (shareCard.ts)"]
 ```
 
-### Architecture Highlights
-- **High-Hz Fixed-Timestep Engine (`120 Hz`)**: `ArcadeController` steps independent headless game engines every `1/120 s` (`MAX_FRAME_DT = 0.1 s`), delivering silky-smooth movement across `60 Hz`, `120 Hz`, and `144 Hz` displays.
-- **Zero-Barrier Guided Warm-Up (`phase: 'trial'`)**: Every game starts with an interactive 4-step practice trial (with countdown timer paused) so kids, adults, and elders learn the exact control gently before the timed match begins.
-- **Dual WebGL2 + Canvas 2D Rendering**: `Backdrop3D` renders the curved 3D festival mural panorama behind `ArcadeScene3D` (animated city spectators, palace steps, scrolling rooftops, and river snake boats), falling back cleanly to `Fallback2DRenderer` if WebGL2 is unavailable.
-- **Downloadable Share Card Generator**: `renderShareCardDataUrl` (`src/ui/shareCard.ts`) paints a `960×540` celebratory score certificate PNG complete with player name, festival badge, points, star rating, and instant copy-text sharing.
+### Architecture Highlights & 100+ Concurrent User Scalability
+- **Stateless Edge-Cached Architecture (`vercel.json`)**: All simulation (`120 Hz` physics), 3D rendering, audio synthesis, and PNG card generation execute client-side with immutable CDN cache headers (`Cache-Control: public, max-age=31536000, immutable`) on `/assets/*` and static festival backdrops, enabling **100+ simultaneous players** with zero server bottlenecks or WebSocket drift.
+- **High-Hz Fixed-Timestep Engine (`120 Hz`)**: `ArcadeController` steps deterministic seeded festival engines every `1/120 s` (`MAX_FRAME_DT = 0.1 s`) for responsive motion across `60 Hz`, `120 Hz`, and `144 Hz` screens.
+- **Cross-Device Practice Trial Visibility**: Both desktop (`1366×768`) and mobile (`360×800`) lock the 3D viewport below the high-contrast gold-bordered Practice Warm-up banner (and above mobile touch controls) so every age group sees the guidance clearly.
+- **Dual WebGL2 + Canvas 2D Rendering**: `Backdrop3D` renders the 3D festival mural panorama behind `ArcadeScene3D` (animated city crowds, palace terraces, scrolling rooftops, and 3-lane backwaters), falling back cleanly to `Fallback2DRenderer` if WebGL2 is unavailable.
 
 ### Repository Structure
 
 ```text
 kaalachakra/
-├── index.html                  # Document shell and metadata
+├── index.html                  # Document shell and viewport setup
 ├── package.json                # Scripts (dev, test, build, e2e) and dependencies
+├── vercel.json                 # Global CDN immutable asset caching for 100+ concurrent users
 ├── tsconfig.json               # Strict TypeScript compiler options
 ├── vite.config.ts              # Vite bundler setup
 ├── playwright.config.ts        # Cross-viewport Playwright E2E configuration
@@ -46,74 +48,76 @@ kaalachakra/
 │   ├── favicon.svg             # Four-season mandala icon
 │   └── backgrounds/            # 16:9 festival backdrop murals (holi, diwali, sankranti, onam)
 ├── src/
-│   ├── main.ts                 # App lifecycle, pointer raycasting, drag & keyboard routing
+│   ├── main.ts                 # App lifecycle, pointer raycasting, swipe thresholds & keyboard routing
 │   ├── game/
-│   │   ├── types.ts            # Unified state schema, catalog, 120 Hz constants & RNG
+│   │   ├── types.ts            # Unified state schema, multiplayer standings, 120 Hz constants & RNG
 │   │   ├── storage.ts          # Safe versioned persistence (kaalachakra:v3)
-│   │   ├── arcadeController.ts # Login, 4-move trial, 120 Hz loop & score recording
+│   │   ├── arcadeController.ts # Login, Solo/Multiplayer turns, 4-move trial, 120 Hz loop & scores
 │   │   └── engines/
 │   │       ├── holiEngine.ts   # Moving balloons, combo streaks, slow-mo & mud decoys
 │   │       ├── diwaliEngine.ts # 12 palace diyas, night gusts & golden chain waves
 │   │       ├── sankrantiEngine.ts # Kite physics, golden stars, rival cuts & crows
-│   │       └── onamEngine.ts   # 5-lane snake boat racing, lotus pickups, boosts & AI boats
+│   │       └── onamEngine.ts   # Subway-Surfers 3-lane snake boat racing, lotuses, boosts & AI boats
 │   ├── audio/
 │   │   └── soundEngine.ts      # Procedural Web Audio chimes & celebration fanfare
 │   ├── view/
 │   │   ├── types.ts            # Unified renderer contract with ground picking
 │   │   ├── index.ts            # WebGL2 / Canvas 2D factory
 │   │   ├── backdrop3d.ts       # Perspective 3D festival mural gallery & parallax
-│   │   ├── arcadeScene.ts      # Three.js 3D cityscapes, spectators, boats & bursts
+│   │   ├── arcadeScene.ts      # Three.js 3D cityscapes, spectators, 3-lane dividers & bursts
 │   │   └── fallback2d.ts       # Canvas 2D fallback renderer
 │   └── ui/
-│       ├── hud.ts              # Login screen, 4-game 3D boards, trial banner & modals
+│       ├── hud.ts              # Login screen, 4-game 3D boards, Multiplayer modal, trial banner & podium
 │       ├── icons.ts            # Layered 3D SVG festival emblems
-│       ├── shareCard.ts        # Offscreen HTML5 Canvas celebratory PNG score card generator
-│       └── styles.css          # Responsive luxury dark-gold festive UI
+│       ├── shareCard.ts        # Offscreen HTML5 Canvas celebratory PNG score & winner card generator
+│       └── styles.css          # Responsive laptop + mobile luxury dark-gold festive UI
 ├── tests/
-│   └── engines.test.ts         # 9 Vitest unit specs (login, trials, 4 engines, 120 Hz loop)
+│   └── engines.test.ts         # Vitest unit specs (login, trials, 4 engines, 3-lane Onam, multiplayer)
 ├── e2e/
-│   └── arcade.e2e.ts           # Playwright E2E specs across desktop, mobile & fallback
-└── docs/                       # Verified gameplay screenshots
+│   └── arcade.e2e.ts           # Playwright E2E specs across desktop, mobile & Canvas 2D fallback
+└── docs/                       # Verified gameplay & responsive screenshots
 ```
 
 ---
 
 ## How to Play
 
-1. **Enter Your Name on the Login Page**: Type your name cleanly into the arcade login card and click **Enter Four Festival Games** (`Change Name` is always available later).
-2. **Pick Any of the Four 3D Festival Game Boards**:
+1. **Enter Your Name on the Login Page**: Type your name and click **Enter Four Festival Games** (`Change Name` lets another family member sign in anytime).
+2. **Solo Quick Play or Local Multiplayer (2–4 Players)**:
+   - Click **Play `<Festival>`** on any 3D board for instant solo play, OR click **👥 Multiplayer (2–4)** in the lobby header to pick 2–4 players and race turn-by-turn on the exact same seeded track up to the **Multiplayer Winner Podium**.
+3. **4-Step Guided Warm-up Practice**: Every match opens with a bright gold-bordered Practice Trial banner showing the exact control on both laptop and phone before starting the live countdown timer (`Skip Practice` is always available).
 
 | Festival Game | Guided Warm-up & Gameplay | Controls |
 |---|---|---|
-| **Holi — Colour Blast** | Practice popping `4` gentle balloons, then score combos (`1×`–`5×`) across moving targets & golden slow-motion orbs while avoiding dark balloons. | Click or Tap balloons |
-| **Diwali — Light the Night** | Practice lighting `4` calm diyas, then tap dark unlit diyas on three temple terraces as wind gusts sweep across; tap Golden Diyas for chain cascades. | Click or Tap dark diyas |
-| **Sankranti — Kite Clash** | Practice collecting `4` calm stars, then soar over painted rooftops to catch Golden Stars, ride Wind Auras, cut rival kites from above, and dodge crows. | `Arrow Keys`, `WASD`, Drag, or D-pad |
-| **Onam — Boat Rush** | Practice gathering `4` river lotuses, then steer your 3D snake boat between lush palm banks, hit current boosts, avoid logs, and overtake 3 AI rival boats. | `← / →`, `A / D`, Drag, or Steer buttons |
+| **Holi — Colour Blast** | Practice popping `4` bright balloons, then score combos (`1×`–`5×`) across moving targets & golden slow-motion orbs while avoiding mud decoys. | Click or Tap balloons |
+| **Diwali — Light the Night** | Practice lighting `4` calm diyas, then tap unlit diyas across three palace steps as wind gusts sweep flames; tap Golden Diyas for chain cascades. | Click or Tap dark diyas |
+| **Sankranti — Kite Clash** | Practice catching `4` stars, then glide over festive rooftops to collect Golden Stars, ride Wind Auras, cut rival kites from above, and dodge crows. | `Arrow Keys`, `WASD`, Drag, or D-pad |
+| **Onam — Boat Rush** | **Subway-Surfers-style 3 Lanes (`Left` · `Middle` · `Right`)**: Each click/key shifts strictly one lane at a time (`Middle → Right → Middle → Left`). Collect lotus blossoms, ride blue currents, dodge logs, and overtake 3 AI snake boats. | `← / →`, `A / D`, Left/Right Buttons, or Swipe |
 
-3. **Share Your Score Card**: After each round finishes, click **Share Score Card** to preview your personalized festival score board and download it as a PNG card or copy the celebration text.
+4. **Share Your Score or Winner Card**: After a round or Multiplayer Podium finishes, click **Share Score Card** / **Share Winner Card** to download a styled PNG card or copy celebration text.
 
 ---
 
 ## How the 3D Backgrounds & City Worlds Change
 
-- **Login & 4-Game Selection Screens**: `Backdrop3D` displays all four curved brass-framed 3D festival artworks floating behind the cards, spotlighting whichever festival board you hover.
+- **Login, Lobby & Winner Podium**: `Backdrop3D` displays all four curved brass-framed 3D festival artworks floating behind the cards, spotlighting whichever festival board you hover.
 - **Festival Play Transitions**:
   - **Holi Plaza**: Bright Gulal courtyard artwork behind market stalls and cheering city crowds.
   - **Diwali Palace Steps**: Illuminated twilight palace artwork behind 3 stepped diya tiers and lantern townsfolk.
   - **Sankranti Skyline**: Open sky vista sweeping above scrolling colorful rooftop houses and cheering kiters.
-  - **Onam Backwaters**: Lush Kerala backwater floral art framing emerald river currents, palm trees, cheering villagers, and racing snake boats.
+  - **Onam Backwaters**: Lush Kerala backwater floral art framing three gold-marked river lanes, palm trees, cheering villagers, and racing snake boats.
 
 ---
 
 ## Screenshots
 
-| Festival Login Page | Four 3D Game Boards | Holi — Colour Blast |
-|---|---|---|
-| ![Login](docs/login.png) | ![Lobby](docs/opening.png) | ![Holi](docs/holi.png) |
-
-| Diwali — Light the Night | Sankranti — Kite Clash | Onam — Boat Rush | Mobile (`360×800`) |
+| Four 3D Game Boards | Laptop Practice Warm-up (`1366×768`) | Onam 3-Lane Race | Mobile (`360×800`) |
 |---|---|---|---|
-| ![Diwali](docs/diwali.png) | ![Sankranti](docs/sankranti.png) | ![Onam](docs/onam.png) | ![Mobile](docs/mobile.png) |
+| ![Lobby](docs/opening.png) | ![Laptop Trial](docs/trial-laptop.png) | ![Onam](docs/onam.png) | ![Mobile](docs/mobile.png) |
+
+| Holi — Colour Blast | Diwali — Light the Night | Sankranti — Kite Clash | Login Screen |
+|---|---|---|---|
+| ![Holi](docs/holi.png) | ![Diwali](docs/diwali.png) | ![Sankranti](docs/sankranti.png) | ![Login](docs/login.png) |
 
 ---
 
@@ -122,9 +126,9 @@ kaalachakra/
 ```bash
 npm ci        # Install dependencies cleanly
 npm run dev   # Start Vite development server
-npm test      # Run Vitest unit & 120 Hz engine tests (9 tests)
+npm test      # Run Vitest unit & engine tests
 npm run build # Type-check with tsc --noEmit and build production bundle
-npm run e2e   # Run Playwright desktop, mobile & Canvas 2D E2E tests (3 specs)
+npm run e2e   # Run Playwright desktop, mobile & Canvas 2D E2E tests
 npm run preview
 ```
 

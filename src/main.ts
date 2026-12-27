@@ -95,15 +95,21 @@ window.addEventListener('resize', resize);
 motionPref.addEventListener('change', updateQuality);
 resize();
 
-// Interactive Canvas Pointer / Touch / Drag
+// Interactive Canvas Pointer / Swipe / Drag
 let pointerDownOnStage = false;
+let swipeStartX = 0;
+let swipedThisGesture = false;
+
 stage.addEventListener('pointerdown', (ev) => {
   sound.unlock();
   pointerDownOnStage = true;
+  swipeStartX = ev.clientX;
+  swipedThisGesture = false;
+
   if (snapshot.activeGame === 'holi' || snapshot.activeGame === 'diwali') {
     const pt = renderer.pickGroundPoint(ev.clientX, ev.clientY);
     if (pt) controller.handleWorldClick(pt.x, pt.z);
-  } else {
+  } else if (snapshot.activeGame === 'sankranti') {
     const rect = stage.getBoundingClientRect();
     const nx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     const ny = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
@@ -118,17 +124,25 @@ window.addEventListener('pointermove', (ev) => {
       (ev.clientY / window.innerHeight) * 2 - 1,
     );
   }
-  if (pointerDownOnStage && (snapshot.activeGame === 'sankranti' || snapshot.activeGame === 'onam')) {
+  if (!pointerDownOnStage) return;
+  if (snapshot.activeGame === 'sankranti') {
     const rect = stage.getBoundingClientRect();
     const nx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     const ny = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
     controller.setPointerDrag(true, nx, ny);
+  } else if (snapshot.activeGame === 'onam' && !swipedThisGesture) {
+    const dx = ev.clientX - swipeStartX;
+    if (Math.abs(dx) >= 28) {
+      swipedThisGesture = true;
+      controller.steerOnam(dx > 0 ? 1 : -1);
+    }
   }
 });
 
 const stopDrag = (): void => {
   if (!pointerDownOnStage) return;
   pointerDownOnStage = false;
+  swipedThisGesture = false;
   controller.setPointerDrag(false);
 };
 window.addEventListener('pointerup', stopDrag);

@@ -513,7 +513,7 @@ export class ArcadeScene3D implements ArcadeRenderer {
     this.worldRoots.set('onam', root);
     this.scene.add(root);
 
-    // Emerald river surface
+    // Emerald river surface with 3 clearly marked Subway-Surfers-style lanes
     const river = new THREE.Mesh(
       new THREE.PlaneGeometry(6.8, 18),
       new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.35 }),
@@ -521,6 +521,17 @@ export class ArcadeScene3D implements ArcadeRenderer {
     river.rotation.x = -Math.PI / 2;
     river.position.y = -0.05;
     root.add(river);
+
+    // 2 luminous golden-aqua lane dividers separating Left (-1.8), Middle (0), Right (+1.8)
+    for (const divX of [-0.9, 0.9]) {
+      const divider = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.11, 18),
+        new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.55 }),
+      );
+      divider.rotation.x = -Math.PI / 2;
+      divider.position.set(divX, -0.015, 0);
+      root.add(divider);
+    }
 
     // Scrolling water crest stripes
     for (let i = 0; i < 8; i++) {
@@ -625,7 +636,7 @@ export class ArcadeScene3D implements ArcadeRenderer {
     const t = this.time;
 
     // Show only active game's 3D world when in trial/gameplay/paused/round_over; hide in login/lobby
-    const showWorld = s.phase !== 'login' && s.phase !== 'lobby';
+    const showWorld = s.phase !== 'login' && s.phase !== 'lobby' && s.phase !== 'mp_summary';
     for (const [id, root] of this.worldRoots.entries()) {
       root.visible = showWorld && id === s.activeGame;
     }

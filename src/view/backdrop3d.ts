@@ -238,7 +238,7 @@ export class Backdrop3D {
     this.camera.position.set(camX, camY, 9.2);
     this.camera.lookAt(0, 0, -1.5);
 
-    const isGallery = phase === 'login' || phase === 'lobby';
+    const isGallery = phase === 'login' || phase === 'lobby' || phase === 'mp_summary';
     const activeIdx = GAME_IDS.indexOf(activeGame);
     const spotlightIdx = spotlightGame ? GAME_IDS.indexOf(spotlightGame) : -1;
 

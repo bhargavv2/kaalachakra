@@ -1,12 +1,15 @@
 export type GameId = 'holi' | 'diwali' | 'sankranti' | 'onam';
 
+export type PlayMode = 'solo' | 'multiplayer';
+
 export type ScreenPhase =
   | 'login'
   | 'lobby'
   | 'trial'
   | 'playing'
   | 'paused'
-  | 'round_over';
+  | 'round_over'
+  | 'mp_summary';
 
 export const GAME_IDS: readonly GameId[] = ['holi', 'diwali', 'sankranti', 'onam'];
 
@@ -62,9 +65,9 @@ export const GAME_CATALOG: Readonly<Record<GameId, GameCatalogEntry>> = {
     id: 'onam',
     name: 'Onam',
     subtitle: 'Boat Rush',
-    tagline: 'Steer your Kerala snake boat down the river, gather lotus flowers, hit blue boosts & pass rivals!',
-    controlHint: '← / →, A / D, or Tap Steer',
-    trialInstruction: 'Steer Left or Right (Arrows or Tap) to collect a pink Lotus!',
+    tagline: 'Race in 3 river lanes like Subway Surfers — tap Left/Right to switch lanes, grab flowers & pass rivals!',
+    controlHint: '← / → or Tap Left / Right (3 Lanes)',
+    trialInstruction: 'Tap ← Left or Right → once per lane to gather pink Lotus flowers!',
     accentHex: '#2CD493',
     secondaryHex: '#FBBF24',
   },
@@ -168,7 +171,7 @@ export interface RiverItem {
 
 export interface OnamWorldState {
   readonly playerX: number;
-  readonly targetLane: number;
+  readonly targetLane: number; // 0 = Left, 1 = Middle, 2 = Right
   readonly playerSpeed: number;
   readonly boostTimer: number;
   readonly stunTimer: number;
@@ -203,6 +206,13 @@ export interface RoundResult {
   readonly detailLabel: string;
 }
 
+export interface MultiplayerStanding {
+  readonly name: string;
+  readonly score: number;
+  readonly stars: 1 | 2 | 3;
+  readonly detailLabel: string;
+}
+
 export interface ArcadeProgress {
   readonly version: 3;
   readonly playerName: string;
@@ -215,6 +225,7 @@ export interface ArcadeProgress {
 
 export interface ArcadeSnapshot {
   readonly activeGame: GameId;
+  readonly mode: PlayMode;
   readonly phase: ScreenPhase;
   readonly trialStep: number;
   readonly trialTotal: number;
@@ -225,6 +236,9 @@ export interface ArcadeSnapshot {
   readonly combo: number;
   readonly maxCombo: number;
   readonly shields: number;
+  readonly multiplayerPlayers: readonly string[];
+  readonly multiplayerTurnIndex: number;
+  readonly multiplayerStandings: readonly MultiplayerStanding[];
   readonly lastResult: RoundResult | null;
   readonly holi: HoliWorldState | null;
   readonly diwali: DiwaliWorldState | null;

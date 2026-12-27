@@ -37,7 +37,7 @@ export class Fallback2DRenderer implements ArcadeRenderer {
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.clearRect(0, 0, this.width, this.height);
 
-    if (s.phase === 'login' || s.phase === 'lobby') return;
+    if (s.phase === 'login' || s.phase === 'lobby' || s.phase === 'mp_summary') return;
 
     c.save();
     c.translate(this.width / 2, this.height / 2);
@@ -139,6 +139,14 @@ export class Fallback2DRenderer implements ArcadeRenderer {
   private drawOnam(c: CanvasRenderingContext2D, w: NonNullable<ArcadeSnapshot['onam']>): void {
     c.fillStyle = '#0f766e';
     c.fillRect(-3.4, -3.6, 6.8, 7.2);
+    c.strokeStyle = 'rgba(255, 224, 130, 0.55)';
+    c.lineWidth = 0.05;
+    c.beginPath();
+    c.moveTo(-0.9, -3.6);
+    c.lineTo(-0.9, 3.6);
+    c.moveTo(0.9, -3.6);
+    c.lineTo(0.9, 3.6);
+    c.stroke();
     for (const item of w.items) {
       c.fillStyle = item.kind === 'flower' ? '#ff1e8a' : item.kind === 'boost' ? '#00d8ff' : '#78350f';
       c.beginPath();

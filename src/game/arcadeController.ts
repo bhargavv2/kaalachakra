@@ -1,18 +1,8 @@
 import { SoundEngine } from '../audio/soundEngine.ts';
 import { createDiwaliRuntime, stepDiwali, tapDiwaliAt, type DiwaliRuntime } from './engines/diwaliEngine.ts';
 import { createHoliRuntime, stepHoli, throwHoliAt, type HoliRuntime } from './engines/holiEngine.ts';
-import {
-  createOnamRuntime,
-  setOnamNormalizedX,
-  stepOnam,
-  steerOnamLane,
-  type OnamRuntime,
-} from './engines/onamEngine.ts';
-import {
-  createSankrantiRuntime,
-  stepSankranti,
-  type SankrantiRuntime,
-} from './engines/sankrantiEngine.ts';
+import { createOnamRuntime, stepOnam, steerOnamLane, type OnamRuntime } from './engines/onamEngine.ts';
+import { createSankrantiRuntime, stepSankranti, type SankrantiRuntime } from './engines/sankrantiEngine.ts';
 import { loadProgress, recordRoundOutcome, saveProgress } from './storage.ts';
 import {
   FIXED_DT,
@@ -25,6 +15,8 @@ import {
   type ArcadeSnapshot,
   type GameEvent,
   type GameId,
+  type MultiplayerStanding,
+  type PlayMode,
   type RoundResult,
   type ScreenPhase,
 } from './types.ts';
@@ -47,8 +39,14 @@ export class ArcadeController {
 
   private save: ArcadeProgress;
   private activeGame: GameId = 'holi';
+  private mode: PlayMode = 'solo';
   private phase: ScreenPhase = 'login';
   private trialStep = 0;
+
+  private multiplayerPlayers: string[] = [];
+  private multiplayerTurnIndex = 0;
+  private multiplayerStandings: MultiplayerStanding[] = [];
+  private matchSeed = '';
 
   private holi: HoliRuntime | null = null;
   private diwali: DiwaliRuntime | null = null;
@@ -82,6 +80,7 @@ export class ArcadeController {
   public getSnapshot(): ArcadeSnapshot {
     return {
       activeGame: this.activeGame,
+      mode: this.mode,
       phase: this.phase,
       trialStep: this.trialStep,
       trialTotal: TRIAL_STEPS_REQUIRED,
@@ -92,6 +91,9 @@ export class ArcadeController {
       combo: this.currentCombo(),
       maxCombo: this.currentMaxCombo(),
       shields: this.currentShields(),
+      multiplayerPlayers: this.multiplayerPlayers.slice(),
+      multiplayerTurnIndex: this.multiplayerTurnIndex,
+      multiplayerStandings: this.multiplayerStandings.slice(),
       lastResult: this.lastResult,
       holi: this.holi?.world ?? null,
       diwali: this.diwali?.world ?? null,
@@ -177,7 +179,7 @@ export class ArcadeController {
     }
   }
 
-  // --- Login & Flow ---
+  // --- Login, Solo & Multiplayer Flow ---
 
   public loginPlayer(name: string): boolean {
     const clean = name.trim().slice(0, 20);
@@ -198,12 +200,51 @@ export class ArcadeController {
 
   public startGame(gameId: GameId): void {
     this.sound.unlock();
+    this.mode = 'solo';
+    this.multiplayerPlayers = [];
+    this.multiplayerStandings = [];
+    this.multiplayerTurnIndex = 0;
     this.activeGame = gameId;
+    this.matchSeed = `${gameId}-${Date.now()}`;
     if (this.skipTrialByDefault) {
       this.beginRealRound(gameId);
     } else {
       this.beginTrialRound(gameId);
     }
+  }
+
+  public startMultiplayer(gameId: GameId, players: readonly string[]): void {
+    this.sound.unlock();
+    const cleaned = players
+      .map((p) => p.trim().slice(0, 18))
+      .filter((p) => p.length > 0)
+      .slice(0, 4);
+    this.multiplayerPlayers = cleaned.length >= 2 ? cleaned : [this.save.playerName || 'Player 1', 'Player 2'];
+    this.multiplayerTurnIndex = 0;
+    this.multiplayerStandings = [];
+    this.mode = 'multiplayer';
+    this.activeGame = gameId;
+    this.matchSeed = `mp-${gameId}-${Date.now()}`;
+
+    if (this.skipTrialByDefault) {
+      this.beginRealRound(gameId);
+    } else {
+      this.beginTrialRound(gameId);
+    }
+  }
+
+  public nextMultiplayerTurn(): void {
+    if (this.mode !== 'multiplayer') {
+      this.restartCurrentRound();
+      return;
+    }
+    if (this.multiplayerTurnIndex + 1 < this.multiplayerPlayers.length) {
+      this.multiplayerTurnIndex += 1;
+      this.beginRealRound(this.activeGame);
+      return;
+    }
+    this.phase = 'mp_summary';
+    this.emit();
   }
 
   public skipTrial(): void {
@@ -217,6 +258,7 @@ export class ArcadeController {
 
   public returnToLobby(): void {
     this.phase = 'lobby';
+    this.mode = 'solo';
     this.heldKeys.clear();
     this.accumulator = 0;
     this.sound.setPaused(true);
@@ -276,6 +318,7 @@ export class ArcadeController {
     this.emit();
   }
 
+  /** Moves exactly 1 lane Left (-1) or Right (+1) across the 3 Subway-Surfers-style Onam lanes. */
   public steerOnam(delta: -1 | 1): void {
     if ((this.phase !== 'playing' && this.phase !== 'trial') || this.activeGame !== 'onam' || !this.onam) {
       return;
@@ -289,27 +332,19 @@ export class ArcadeController {
     this.pointerDragActive = active;
     this.pointerNormX = Math.max(-1, Math.min(1, normX));
     this.pointerNormY = Math.max(-1, Math.min(1, normY));
-    if (
-      active &&
-      (this.phase === 'playing' || this.phase === 'trial') &&
-      this.activeGame === 'onam' &&
-      this.onam
-    ) {
-      setOnamNormalizedX(this.onam, this.pointerNormX);
-    }
   }
 
   public pressButtonSteer(dir: 'L' | 'R' | 'U' | 'D', down: boolean): void {
-    const code =
-      dir === 'L' ? 'ArrowLeft' : dir === 'R' ? 'ArrowRight' : dir === 'U' ? 'ArrowUp' : 'ArrowDown';
-    if (down) {
-      this.heldKeys.add(code);
-      if (this.activeGame === 'onam' && (dir === 'L' || dir === 'R')) {
+    if (this.activeGame === 'onam') {
+      if (down && (dir === 'L' || dir === 'R')) {
         this.steerOnam(dir === 'L' ? -1 : 1);
       }
-    } else {
-      this.heldKeys.delete(code);
+      return;
     }
+    const code =
+      dir === 'L' ? 'ArrowLeft' : dir === 'R' ? 'ArrowRight' : dir === 'U' ? 'ArrowUp' : 'ArrowDown';
+    if (down) this.heldKeys.add(code);
+    else this.heldKeys.delete(code);
   }
 
   public readonly handleKeyDown = (event: KeyboardEvent): void => {
@@ -346,7 +381,7 @@ export class ArcadeController {
   // --- Internal Runtimes ---
 
   private beginTrialRound(gameId: GameId): void {
-    const rng = createSeededRng(`${gameId}-trial-${Date.now()}`);
+    const rng = createSeededRng(`${this.matchSeed}-trial`);
     this.activeGame = gameId;
     this.trialStep = 0;
     this.elapsed = 0;
@@ -370,7 +405,7 @@ export class ArcadeController {
   }
 
   private beginRealRound(gameId: GameId): void {
-    const rng = createSeededRng(`${gameId}-${Date.now()}`);
+    const rng = createSeededRng(this.matchSeed || `${gameId}-${Date.now()}`);
     this.activeGame = gameId;
     this.trialStep = TRIAL_STEPS_REQUIRED;
     this.elapsed = 0;
@@ -430,8 +465,7 @@ export class ArcadeController {
       const moveY = this.computeMoveAxis('D', 'U');
       events = stepSankranti(this.sankranti, { moveX, moveY }, FIXED_DT);
     } else if (this.activeGame === 'onam' && this.onam) {
-      const steerDir = this.computeMoveAxis('L', 'R');
-      events = stepOnam(this.onam, steerDir, FIXED_DT);
+      events = stepOnam(this.onam, FIXED_DT);
     }
 
     this.latestEvents = events;
@@ -467,7 +501,6 @@ export class ArcadeController {
 
   private finishRound(): void {
     this.heldKeys.clear();
-    let bonus = 0;
     let detailLabel = '';
 
     if (this.activeGame === 'holi' && this.holi) {
@@ -478,7 +511,7 @@ export class ArcadeController {
       detailLabel = `${this.sankranti.world.starsCollected} stars collected · ${this.sankranti.world.kitesCut} kites cut`;
     } else if (this.activeGame === 'onam' && this.onam) {
       const rank = this.onam.world.rank;
-      bonus = rank === 1 ? 400 : rank === 2 ? 220 : rank === 3 ? 100 : 0;
+      const bonus = rank === 1 ? 400 : rank === 2 ? 220 : rank === 3 ? 100 : 0;
       this.onam.score += bonus;
       detailLabel = `Finished #${rank} of 4 · ${this.onam.world.flowersCollected} lotus flowers`;
     }
@@ -486,7 +519,10 @@ export class ArcadeController {
     const score = this.currentScore();
     const stars = computeArcadeStars(score);
     const maxCombo = this.currentMaxCombo();
-    const playerName = this.save.playerName || 'Player';
+    const playerName =
+      this.mode === 'multiplayer'
+        ? this.multiplayerPlayers[this.multiplayerTurnIndex] ?? 'Player'
+        : this.save.playerName || 'Player';
 
     this.lastResult = {
       gameId: this.activeGame,
@@ -496,6 +532,13 @@ export class ArcadeController {
       maxCombo,
       detailLabel,
     };
+
+    if (this.mode === 'multiplayer') {
+      this.multiplayerStandings = [
+        ...this.multiplayerStandings,
+        { name: playerName, score, stars, detailLabel },
+      ];
+    }
 
     this.save = recordRoundOutcome(this.save, {
       gameId: this.activeGame,

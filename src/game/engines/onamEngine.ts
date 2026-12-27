@@ -20,15 +20,16 @@ export interface OnamRuntime {
   world: OnamWorldState;
 }
 
-const LANE_XS = [-2.4, -1.2, 0, 1.2, 2.4] as const;
+// Strict 3-lane Subway Surfers style channels: Left (-1.8), Middle (0), Right (+1.8)
+export const ONAM_LANES = [-1.8, 0, 1.8] as const;
 
 export function createOnamRuntime(rng: RngStream, duration: number, trial = false): OnamRuntime {
   const rivals: BoatOpponent[] = trial
     ? []
     : [
-        { id: 1, name: 'Champakulam', lane: 0, x: LANE_XS[0], progress: 35, baseSpeed: 12.2, colorHex: '#EF4444' },
-        { id: 2, name: 'Payippad', lane: 1, x: LANE_XS[1], progress: 55, baseSpeed: 13.0, colorHex: '#F59E0B' },
-        { id: 3, name: 'Karichal', lane: 4, x: LANE_XS[4], progress: 75, baseSpeed: 13.6, colorHex: '#3B82F6' },
+        { id: 1, name: 'Champakulam', lane: 0, x: ONAM_LANES[0], progress: 35, baseSpeed: 12.2, colorHex: '#EF4444' },
+        { id: 2, name: 'Payippad', lane: 2, x: ONAM_LANES[2], progress: 55, baseSpeed: 13.0, colorHex: '#F59E0B' },
+        { id: 3, name: 'Karichal', lane: 1, x: ONAM_LANES[1], progress: 75, baseSpeed: 13.6, colorHex: '#3B82F6' },
       ];
 
   const rt: OnamRuntime = {
@@ -40,11 +41,11 @@ export function createOnamRuntime(rng: RngStream, duration: number, trial = fals
     duration,
     trial,
     nextId: 10,
-    spawnTimer: 0.2,
+    spawnTimer: 0.25,
     rng,
     world: {
-      playerX: 0,
-      targetLane: 2,
+      playerX: ONAM_LANES[1],
+      targetLane: 1, // Always starts cleanly in Middle lane
       playerSpeed: 13.5,
       boostTimer: 0,
       stunTimer: 0,
@@ -56,12 +57,12 @@ export function createOnamRuntime(rng: RngStream, duration: number, trial = fals
       flowersCollected: 0,
       overtakes: 0,
       lastCallout: trial
-        ? 'Practice 1/4: Steer Left or Right to gather pink Lotus flowers!'
+        ? 'Practice 1/4: Click Left or Right to switch 1 lane!'
         : 'Collect lotus blossoms & hit blue currents to take 1st!',
     },
   };
   for (let i = 0; i < 5; i++) {
-    spawnRiverItem(rt, -2.0 - i * 2.1);
+    spawnRiverItem(rt, -2.0 - i * 2.2);
   }
   return rt;
 }
@@ -71,7 +72,7 @@ function spawnRiverItem(rt: OnamRuntime, overrideZ?: number): void {
   const roll = rt.rng.next();
   const logChance = rt.trial ? 0 : 0.2 + progress * 0.12;
   const kind: RiverItem['kind'] = rt.trial
-    ? roll < 0.8
+    ? roll < 0.82
       ? 'flower'
       : 'boost'
     : roll < 0.5
@@ -80,11 +81,11 @@ function spawnRiverItem(rt: OnamRuntime, overrideZ?: number): void {
         ? 'boost'
         : 'log';
 
-  const lane = rt.rng.int(0, LANE_XS.length - 1);
+  const lane = rt.rng.int(0, ONAM_LANES.length - 1);
   const item: RiverItem = {
     id: rt.nextId++,
     kind,
-    x: LANE_XS[lane],
+    x: ONAM_LANES[lane],
     z: overrideZ ?? -11.5,
     collected: false,
   };
@@ -95,18 +96,14 @@ function spawnRiverItem(rt: OnamRuntime, overrideZ?: number): void {
   };
 }
 
-export function steerOnamLane(rt: OnamRuntime, delta: -1 | 1): void {
-  const nextLane = Math.max(0, Math.min(LANE_XS.length - 1, rt.world.targetLane + delta));
+/** Moves exactly one Subway Surfers lane left (-1) or right (+1) from Left(0) / Middle(1) / Right(2). */
+export function steerOnamLane(rt: OnamRuntime, delta: -1 | 1): number {
+  const nextLane = Math.max(0, Math.min(ONAM_LANES.length - 1, rt.world.targetLane + delta));
   rt.world = { ...rt.world, targetLane: nextLane };
+  return nextLane;
 }
 
-export function setOnamNormalizedX(rt: OnamRuntime, normX: number): void {
-  const clamped = Math.max(-1, Math.min(1, normX));
-  const lane = Math.round(((clamped + 1) / 2) * (LANE_XS.length - 1));
-  rt.world = { ...rt.world, targetLane: Math.max(0, Math.min(LANE_XS.length - 1, lane)) };
-}
-
-export function stepOnam(rt: OnamRuntime, steerDir: number, dt: number): GameEvent[] {
+export function stepOnam(rt: OnamRuntime, dt: number): GameEvent[] {
   const events: GameEvent[] = [];
   rt.elapsed += dt;
   const progress = Math.min(1, rt.elapsed / rt.duration);
@@ -114,17 +111,8 @@ export function stepOnam(rt: OnamRuntime, steerDir: number, dt: number): GameEve
   const boostTimer = Math.max(0, rt.world.boostTimer - dt);
   const stunTimer = Math.max(0, rt.world.stunTimer - dt);
 
-  let targetX: number = LANE_XS[rt.world.targetLane];
-  if (steerDir !== 0) {
-    targetX = Math.max(-2.5, Math.min(2.5, rt.world.playerX + steerDir * 4.5 * dt));
-    const nearest = LANE_XS.reduce(
-      (bestIdx, lx, idx) => (Math.abs(lx - targetX) < Math.abs(LANE_XS[bestIdx] - targetX) ? idx : bestIdx),
-      2,
-    );
-    rt.world = { ...rt.world, targetLane: nearest };
-  }
-
-  const playerX = rt.world.playerX + (targetX - rt.world.playerX) * Math.min(1, dt * 11);
+  const targetX = ONAM_LANES[rt.world.targetLane];
+  const playerX = rt.world.playerX + (targetX - rt.world.playerX) * Math.min(1, dt * 15);
   const playerSpeed =
     stunTimer > 0 ? 8.8 : boostTimer > 0 ? 20.5 : 14.2 + Math.min(2.2, rt.combo * 0.25);
 
@@ -132,9 +120,9 @@ export function stepOnam(rt: OnamRuntime, steerDir: number, dt: number): GameEve
   const rowPhase = rt.world.rowPhase + dt * (boostTimer > 0 ? 11.5 : 7.5);
 
   rt.spawnTimer -= dt;
-  if (rt.spawnTimer <= 0 && rt.world.items.length < 15) {
+  if (rt.spawnTimer <= 0 && rt.world.items.length < 14) {
     spawnRiverItem(rt);
-    rt.spawnTimer = Math.max(0.32, 0.68 - progress * 0.26);
+    rt.spawnTimer = Math.max(0.35, 0.72 - progress * 0.26);
   }
 
   let flowersCollected = rt.world.flowersCollected;
@@ -150,7 +138,7 @@ export function stepOnam(rt: OnamRuntime, steerDir: number, dt: number): GameEve
     const iz = item.z + scrollSpeed * dt;
     if (iz > 5.5) continue;
 
-    if (Math.abs(iz - 2.0) < 0.72 && Math.abs(item.x - playerX) < 0.75) {
+    if (Math.abs(iz - 2.0) < 0.72 && Math.abs(item.x - playerX) < 0.85) {
       if (item.kind === 'flower') {
         rt.combo += 1;
         rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
@@ -183,10 +171,9 @@ export function stepOnam(rt: OnamRuntime, steerDir: number, dt: number): GameEve
     nextItems.push({ ...item, z: iz });
   }
 
-  // Adaptive rival boat racing AI + rank & overtake tracking
   const nextRivals = rt.world.rivals.map((rival, idx) => {
     const rubberBand = rival.progress < distance - 12 ? 1.15 : rival.progress > distance + 16 ? 0.92 : 1;
-    const wave = Math.sin(rt.elapsed * 1.4 + idx * 1.8) * 0.6;
+    const wave = Math.sin(rt.elapsed * 1.4 + idx * 1.8) * 0.45;
     const rProgress = rival.progress + (rival.baseSpeed * rubberBand + wave) * dt;
     return { ...rival, progress: rProgress };
   });
