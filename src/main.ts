@@ -2,6 +2,7 @@
 import "./ui/styles.css";
 import { SoundEngine } from "./audio/soundEngine.ts";
 import { GameController } from "./game/controller.ts";
+import type { RoleId } from "./game/state.ts";
 import { GameHUD } from "./ui/hud.ts";
 import { Backdrop3D } from "./view/backdrop3d.ts";
 import { createCourtyardRenderer } from "./view/index.ts";
@@ -38,6 +39,7 @@ if (motionPreference.matches) controller.setReducedMotion(true);
 let snapshot = controller.getSnapshot();
 let lowQuality = false;
 let titleVisible = snapshot.phase === "title";
+let spotlightRole: RoleId = "holi";
 let disposed = false;
 
 const backdrop3d = new Backdrop3D(backdrop, {
@@ -76,6 +78,9 @@ const hud = new GameHUD(app, controller, {
   onTitleChange(value) {
     titleVisible = value;
     if (value) sound.setPaused(true);
+  },
+  onSpotlightChange(role) {
+    spotlightRole = role;
   },
 });
 const unsubscribe = controller.subscribe((next) => {
@@ -172,6 +177,7 @@ const frame = (timestamp: number): void => {
     snapshot.sim.activeRole,
     titleVisible || hud.isTitleVisible,
     dt,
+    spotlightRole,
   );
   renderer.update(snapshot, dt);
   frameId = requestAnimationFrame(frame);

@@ -259,7 +259,7 @@ export class Fallback2DRenderer implements CourtyardRenderer {
     c.strokeStyle = '#ffe484';
     c.stroke();
 
-    if (s.phase === 'playing' || s.phase === 'title') {
+    if (s.progress.coachEnabled && (s.phase === 'playing' || s.phase === 'title')) {
       const target = nextMoveTarget(s);
       c.lineWidth = 0.05;
       this.ellipse(target.x, target.z, 0.39, 0.39, '#ffd56b', true);

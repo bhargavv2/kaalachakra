@@ -357,6 +357,7 @@ describe('Tapes, controller rewind, timeout preservation, and storage resilience
           bestScores: { 1: 1200 },
           muted: false,
           reducedMotion: false,
+          coachEnabled: true,
         },
         working,
       ),
@@ -377,5 +378,48 @@ describe('Tapes, controller rewind, timeout preservation, and storage resilience
     sound.playSealEcho();
     sound.playChapterHarmony(true);
     sound.dispose();
+  });
+
+  it('persists Guided vs Pure Puzzle preference and awards +20% mastery score bonus', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+
+    const guided = new GameController({ initialChapter: 1, startImmediately: true, storage: null });
+    guided.setReducedMotion(true);
+    for (const cmd of CHAPTERS[1].solutionTapes.holi!) {
+      guided.queueCommand(cmd);
+      for (let i = 0; i < 10; i++) guided.advanceTime(FIXED_DT);
+    }
+    guided.sealTake();
+    for (const cmd of CHAPTERS[1].solutionTapes.diwali!) {
+      guided.queueCommand(cmd);
+      for (let i = 0; i < 10; i++) guided.advanceTime(FIXED_DT);
+    }
+    for (let i = 0; i < 120; i++) guided.advanceTime(FIXED_DT);
+    const guidedScore = guided.getSnapshot().sim.score;
+
+    const pure = new GameController({ initialChapter: 1, startImmediately: true, storage });
+    pure.setReducedMotion(true);
+    pure.toggleCoach();
+    expect(pure.getSnapshot().progress.coachEnabled).toBe(false);
+    expect(loadProgress(storage).coachEnabled).toBe(false);
+
+    for (const cmd of CHAPTERS[1].solutionTapes.holi!) {
+      pure.queueCommand(cmd);
+      for (let i = 0; i < 10; i++) pure.advanceTime(FIXED_DT);
+    }
+    pure.sealTake();
+    for (const cmd of CHAPTERS[1].solutionTapes.diwali!) {
+      pure.queueCommand(cmd);
+      for (let i = 0; i < 10; i++) pure.advanceTime(FIXED_DT);
+    }
+    for (let i = 0; i < 120; i++) pure.advanceTime(FIXED_DT);
+    const pureSnap = pure.getSnapshot();
+    expect(pureSnap.phase).toBe('chapter_won');
+    expect(pureSnap.sim.score).toBe(Math.round(guidedScore * 1.2));
+    expect(pureSnap.progress.bestScores[1]).toBe(pureSnap.sim.score);
   });
 });

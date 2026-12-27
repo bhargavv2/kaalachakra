@@ -194,7 +194,7 @@ export class Backdrop3D {
     this.renderer.setSize(w, h, false);
   }
 
-  update(phase: GamePhase, activeRole: RoleId, isTitle: boolean, dt: number): void {
+  update(phase: GamePhase, activeRole: RoleId, isTitle: boolean, dt: number, spotlightRole: RoleId | null = null): void {
     if (this.disposed || !this.renderer || !this.active) return;
     dt = frameDelta(dt);
     if (!this.reducedMotion && phase !== 'paused') {
@@ -214,6 +214,7 @@ export class Backdrop3D {
 
     const isGallery = isTitle || phase === 'finale';
     const activeIdx = ROLES.indexOf(activeRole);
+    const spotlightIdx = spotlightRole ? ROLES.indexOf(spotlightRole) : -1;
 
     this.panels.forEach((panel, i) => {
       if (isGallery) {
@@ -224,12 +225,19 @@ export class Backdrop3D {
         const yawOffsets = [0.34, -0.34, 0.2, -0.36];
         const pitchOffsets = [-0.1, -0.08, 0.1, 0.09];
         const sway = this.reducedMotion ? 0 : Math.sin(t * 0.7 + i * 1.4) * 0.12;
+        const highlighted = i === spotlightIdx;
 
-        panel.targetPos.set(xOffsets[i], yOffsets[i] + sway, zOffsets[i]);
-        panel.targetRot.set(pitchOffsets[i], yawOffsets[i], 0);
-        panel.targetScale.set(0.76, 0.76, 0.76);
-        panel.imageMat.opacity += (0.95 - panel.imageMat.opacity) * lerpFactor;
-        panel.frameMat.opacity += (0.92 - panel.frameMat.opacity) * lerpFactor;
+        panel.targetPos.set(
+          xOffsets[i],
+          yOffsets[i] + sway,
+          zOffsets[i] + (highlighted ? 0.9 : 0),
+        );
+        panel.targetRot.set(pitchOffsets[i] * (highlighted ? 0.6 : 1), yawOffsets[i] * (highlighted ? 0.7 : 1), 0);
+        const s = highlighted ? 0.9 : 0.76;
+        panel.targetScale.set(s, s, s);
+        panel.frameMat.emissiveIntensity += ((highlighted ? 0.7 : 0.22) - panel.frameMat.emissiveIntensity) * lerpFactor;
+        panel.imageMat.opacity += ((highlighted ? 1 : 0.9) - panel.imageMat.opacity) * lerpFactor;
+        panel.frameMat.opacity += ((highlighted ? 1 : 0.88) - panel.frameMat.opacity) * lerpFactor;
       } else if (i === activeIdx) {
         // Active festival painting sweeps forward into expansive 3D perspective stage
         const swayY = this.reducedMotion ? 0 : Math.sin(t * 0.45) * 0.05;
@@ -237,6 +245,7 @@ export class Backdrop3D {
         panel.targetPos.set(0, swayY, -0.4);
         panel.targetRot.set(0.03, swayYaw, 0);
         panel.targetScale.set(1.75, 1.75, 1.75);
+        panel.frameMat.emissiveIntensity += (0.4 - panel.frameMat.emissiveIntensity) * lerpFactor;
         panel.imageMat.opacity += (0.94 - panel.imageMat.opacity) * lerpFactor;
         panel.frameMat.opacity += (0.88 - panel.frameMat.opacity) * lerpFactor;
       } else {

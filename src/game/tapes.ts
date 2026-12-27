@@ -21,6 +21,7 @@ export const DEFAULT_PROGRESS: ProgressSave = {
   bestScores: {},
   muted: false,
   reducedMotion: false,
+  coachEnabled: true,
 };
 
 export function padTape(commands: readonly Command[]): Command[] {
@@ -167,6 +168,7 @@ export function normalizeProgress(raw: unknown): ProgressSave {
 
   const muted = typeof record.muted === 'boolean' ? record.muted : false;
   const reducedMotion = typeof record.reducedMotion === 'boolean' ? record.reducedMotion : false;
+  const coachEnabled = typeof record.coachEnabled === 'boolean' ? record.coachEnabled : true;
 
   return {
     version: 1,
@@ -176,6 +178,7 @@ export function normalizeProgress(raw: unknown): ProgressSave {
     bestScores: normalizeBestScores(record.bestScores),
     muted,
     reducedMotion,
+    coachEnabled,
   };
 }
 
@@ -263,5 +266,6 @@ export function markChapterCompleted(
     },
     muted: progress.muted,
     reducedMotion: progress.reducedMotion,
+    coachEnabled: progress.coachEnabled,
   };
 }

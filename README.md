@@ -25,10 +25,10 @@ The four traditions—inspired by regional celebrations across India—remain cu
 
 ## Gameplay Features & Controls
 
-- **7×7 Sculpted Courtyard & Pillars**: Navigate a 39-cell sandstone courtyard with carved sanctum walls and garden pillars guarding each gated crossing.
-- **Festival Offerings & Resonance Score**: Gather each festival’s two courtyard offerings before activating your station, earning resonance points and a 1–3 star rating per chapter.
-- **Live BFS Move Coach & 3D Waypoint Beacon**: Real-time shortest-path guidance (`← / → / ↑ / ↓`) highlights both the next courtyard tile in 3D and the recommended control button on screen.
-- **Festival Background Artworks**: Original illustrated backdrops for Holi, Diwali, Sankranti, and Onam (`public/backgrounds/`) frame the floating 3D courtyard diorama.
+- **Interactive 3D Perspective Festival Gallery**: Four curved, brass-framed festival paintings (`public/backgrounds/`) respond with pointer-driven 3D parallax (`Backdrop3D`), clickable Title spotlight previews, and atmospheric drifting embers.
+- **7×7 Sculpted Courtyard & Progressive Mandala**: Navigate a 39-cell sandstone courtyard with carved sanctum walls, garden pillars guarding gated crossings, and a central 4-quadrant mandala that illuminates live as each festival joins harmony.
+- **Festival Offerings, Stars & Pure Puzzle Mastery**: Gather each festival’s two courtyard offerings before activating your station to earn 1–3 stars and persisted high scores, with an optional **Pure Puzzle (+20% Score)** mode that hides directional hints.
+- **Live BFS Move Coach & 3D Waypoint Beacon**: Real-time shortest-path guidance (`← / → / ↑ / ↓`) highlights both the next courtyard tile in 3D and the recommended control button on screen in Guided mode.
 - **Three-Chapter Open Campaign**: All three chapters are unlocked from the start so players can start with any season or progress sequentially:
   - **I • Powder and Flame** — Two roles (Holi, Diwali). Gather Gulal bowls and Golden Diyas across the courtyard and harmonize both stations.
   - **II • Turn the Light** — Three roles (Holi, Diwali, Sankranti). Introduces the rotatable brass mirror at the east station with dotted beam previews.
@@ -89,13 +89,17 @@ kaalachakra/
 │   ├── view/
 │   │   ├── types.ts            # Renderer interface contract
 │   │   ├── index.ts            # WebGL2 / Canvas 2D factory with graceful fallback
+│   │   ├── backdrop3d.ts       # Perspective Three.js 3D festival mural gallery & parallax
 │   │   ├── scene.ts            # Orthographic Three.js courtyard, architecture, and actors
 │   │   ├── effects.ts          # Gulal particle pool, beam, kite ribbon, ripples, harmony ring
 │   │   └── fallback2d.ts       # Canvas 2D courtyard renderer
 │   └── ui/
-│       ├── hud.ts              # Title, HUD, 15s timeline strip, touch dock, and modals
-│       ├── icons.ts            # Crisp inline SVG festival emblems
+│       ├── hud.ts              # Title, HUD, 30s timeline strip, touch dock, and modals
+│       ├── icons.ts            # Layered 3D-styled inline SVG festival emblems
 │       └── styles.css          # Minimal luminous theme and responsive layout
+├── public/
+│   ├── favicon.svg             # Four-season mandala icon
+│   └── backgrounds/            # Festival mural paintings (Holi, Diwali, Sankranti, Onam)
 ├── tests/
 │   └── simulation.test.ts      # Vitest deterministic engine, boundary, and resilience tests
 ├── e2e/
@@ -129,7 +133,7 @@ kaalachakra/
 ```bash
 npm ci                 # Install dependencies from lockfile
 npm run dev            # Start local Vite development server
-npm test               # Run Vitest simulation & resilience suite (20 tests)
+npm test               # Run Vitest simulation & resilience suite (19 tests)
 npm run build          # Type-check with tsc --noEmit and build production bundle
 npm run e2e            # Run Playwright end-to-end tests against production preview
 npm run preview        # Preview the production build locally

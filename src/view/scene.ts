@@ -602,8 +602,26 @@ export class CourtyardScene implements CourtyardRenderer {
 
     this.effects.update(s, dt, reduced, this.options.lowQuality);
     const litCount = s.progress.completedChapters.includes(3) ? 4 : s.progress.completedChapters.length;
+    const harmonyPulse = s.sim.heldWinTicks > 0 && !reduced ? Math.sin(this.time * 10) * 0.35 : 0;
     this.quadrants.forEach((q, i) => {
-      q.material.emissiveIntensity = s.phase === 'finale' ? 1.35 : i < litCount ? 0.95 : 0.15;
+      const role = ROLES[i];
+      const actor = s.sim.actors[role];
+      const baseGlow =
+        s.phase === 'finale'
+          ? 1.4
+          : actor?.atStation
+            ? 1.35 + harmonyPulse
+            : actor?.allRelicsCollected
+              ? 0.78
+              : i < litCount
+                ? 0.52
+                : 0.15;
+      q.material.emissiveIntensity = baseGlow;
+      if (!reduced && (s.phase === 'finale' || s.sim.heldWinTicks > 0)) {
+        q.rotation.z = this.time * 0.45;
+      } else {
+        q.rotation.z = 0;
+      }
     });
 
     const open = [s.sim.eastGateOpen, s.sim.northGateOpen, s.sim.southGateOpen];

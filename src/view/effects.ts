@@ -452,7 +452,7 @@ export class FestivalEffects {
     }
 
     // Next-Move Waypoint Beacon
-    const showBeacon = s.phase === 'playing' || s.phase === 'title';
+    const showBeacon = s.progress.coachEnabled && (s.phase === 'playing' || s.phase === 'title');
     this.beaconGroup.visible = showBeacon;
     if (showBeacon) {
       const target = nextMoveTarget(s);

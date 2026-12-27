@@ -541,11 +541,13 @@ button[data-recommended="true"]:not(:disabled) {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 .showcase-item {
   margin: 0;
   padding: 6px 4px;
+  min-height: 0;
+  min-width: 0;
   border-radius: 14px;
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.9), color-mix(in srgb, var(--role) 14%, #f4efe4));
   border: 1px solid color-mix(in srgb, var(--role) 28%, transparent);
@@ -554,13 +556,31 @@ button[data-recommended="true"]:not(:disabled) {
   align-items: center;
   gap: 2px;
   box-shadow: 0 6px 14px rgba(24, 18, 36, 0.08);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.showcase-item figcaption {
+.showcase-item:hover:not(:disabled),
+.showcase-item[aria-pressed="true"] {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--role) 82%, #7d5b20);
+  background: linear-gradient(160deg, #ffffff, color-mix(in srgb, var(--role) 22%, #f7efe2));
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--role) 28%, rgba(24, 18, 36, 0.14));
+}
+.showcase-item span {
   font-size: 9px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #3b3545;
+}
+.festival-lore {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--role) 10%, rgba(255, 255, 255, 0.72));
+  border-left: 3px solid var(--role);
+  font-size: 11px;
+  line-height: 1.45;
+  color: #46404f;
 }
 .obj3d {
   width: 48px;
@@ -764,8 +784,7 @@ button[data-recommended="true"]:not(:disabled) {
   bottom: 16px;
 }
 .canvas-stage:focus-visible {
-  outline: 1px solid #ead09466;
-  outline-offset: -2px;
+  outline: none;
   box-shadow: none;
 }
 @keyframes arrive {

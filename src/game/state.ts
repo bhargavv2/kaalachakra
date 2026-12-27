@@ -170,6 +170,7 @@ export interface ProgressSave {
   readonly bestScores: Readonly<Partial<Record<ChapterId, number>>>;
   readonly muted: boolean;
   readonly reducedMotion: boolean;
+  readonly coachEnabled: boolean;
 }
 
 export interface SimulationSnapshot {

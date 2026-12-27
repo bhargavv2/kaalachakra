@@ -268,6 +268,16 @@ export class GameController {
     }
   }
 
+  public setCoachEnabled(coachEnabled: boolean): void {
+    this.progress = { ...this.progress, coachEnabled };
+    saveProgress(this.progress, this.storage);
+    this.emitSnapshot();
+  }
+
+  public toggleCoach(): void {
+    this.setCoachEnabled(!this.progress.coachEnabled);
+  }
+
   public pressDirection(direction: Direction): void {
     this.sound.unlock();
     if (this.phase !== 'playing') {
@@ -463,11 +473,15 @@ export class GameController {
     if (nextSim.won) {
       this.clearInputs();
       this.accumulator = 0;
+      const finalScore = this.progress.coachEnabled ? nextSim.score : Math.round(nextSim.score * 1.2);
+      if (finalScore !== nextSim.score) {
+        this.sim = { ...nextSim, score: finalScore };
+      }
       this.progress = markChapterCompleted(
         this.progress,
         this.chapter.id,
         nextSim.stars || 3,
-        nextSim.score,
+        finalScore,
       );
       saveProgress(this.progress, this.storage);
       this.phase = this.chapter.id === 3 ? 'finale' : 'chapter_won';

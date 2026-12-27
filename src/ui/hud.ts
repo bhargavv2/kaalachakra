@@ -6,6 +6,7 @@ import {
   WIN_HOLD_TICKS,
   type ChapterId,
   type Direction,
+  type RoleId,
   type SimulationSnapshot,
 } from "../game/state.ts";
 import { festivalObject3D, icon } from "./icons.ts";
@@ -13,7 +14,27 @@ import { festivalObject3D, icon } from "./icons.ts";
 interface HUDOptions {
   onQualityChange?: (lowQuality: boolean) => void;
   onTitleChange?: (visible: boolean) => void;
+  onSpotlightChange?: (role: RoleId) => void;
 }
+
+const FESTIVAL_LORE: Readonly<Record<RoleId, { season: string; power: string }>> = {
+  holi: {
+    season: "Spring · Rangwali Gulal",
+    power: "Collects gulal bowls and opens the East Gate from the west circle.",
+  },
+  diwali: {
+    season: "Autumn · Festival of Lamps",
+    power: "Gathers golden diyas and rotates the brass mirror North (E).",
+  },
+  sankranti: {
+    season: "Winter · Kite Harvest Sky",
+    power: "Rewinds firki spools and extends the kite shadow South (E).",
+  },
+  onam: {
+    season: "Monsoon · Pookalam Boat",
+    power: "Rows lotus blossoms across the reflection channel to seal harmony.",
+  },
+};
 
 interface MoveCoaching {
   readonly hint: string;
@@ -35,6 +56,7 @@ export class GameHUD {
   readonly element = document.createElement("div");
   private snapshot: SimulationSnapshot;
   private selected: ChapterId;
+  private spotlight: RoleId = "holi";
   private titleVisible = false;
   private lowQuality = false;
   private renderKey = "";
@@ -80,23 +102,27 @@ export class GameHUD {
 
   private settings(quality = false): string {
     const s = this.snapshot;
-    return `<div class="settings" aria-label="Preferences">${button("mute", "Mute", `aria-label="Mute" aria-pressed="${s.muted}" title="Sound: ${s.muted ? "off" : "on"}"`)}${button("motion", "Reduced Motion", `aria-label="Reduced Motion" aria-pressed="${s.reducedMotion}"`)}${quality ? button("quality", "Low Quality", `aria-label="Low Quality" aria-pressed="${this.lowQuality}"`) : ""}</div>`;
+    return `<div class="settings" aria-label="Preferences">${button("mute", "Mute", `aria-label="Mute" aria-pressed="${s.muted}" title="Sound: ${s.muted ? "off" : "on"}"`)}${button("coach", "Guided", `aria-label="Guided" aria-pressed="${s.progress.coachEnabled}" title="Toggle move-by-move coach vs Pure Puzzle (+20% score)"`)}${button("motion", "Reduced Motion", `aria-label="Reduced Motion" aria-pressed="${s.reducedMotion}"`)}${quality ? button("quality", "Low Quality", `aria-label="Low Quality" aria-pressed="${this.lowQuality}"`) : ""}</div>`;
   }
 
   private title(): string {
-    return `<section class="sheet title-sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title"><div class="festival-showcase" aria-label="Festival 3D emblems">${(["holi", "diwali", "sankranti", "onam"] as const).map((r) => `<figure class="showcase-item" style="--role:${ROLE_METADATA[r].palette.primary}">${festivalObject3D(r)}<figcaption>${ROLE_METADATA[r].name}</figcaption></figure>`).join("")}</div><p class="eyebrow">A courtyard outside time</p><h1 id="overlay-title">KAALACHAKRA</h1><p class="subtitle">Gather each festival’s offerings, weave echoes around the courtyard, and unite all four seasons.</p><div class="chapters" aria-label="Choose a chapter">${CHAPTER_IDS.map(
+    const lore = FESTIVAL_LORE[this.spotlight];
+    const spotMeta = ROLE_METADATA[this.spotlight];
+    return `<section class="sheet title-sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title"><div class="festival-showcase" aria-label="Festival 3D emblems">${(["holi", "diwali", "sankranti", "onam"] as const).map((r) => `<button type="button" data-action="preview-${r}" class="showcase-item" style="--role:${ROLE_METADATA[r].palette.primary}" aria-pressed="${this.spotlight === r}">${festivalObject3D(r)}<span>${ROLE_METADATA[r].name}</span></button>`).join("")}</div><p class="festival-lore" style="--role:${spotMeta.palette.primary}"><strong>${spotMeta.name} · ${lore.season}</strong> — ${lore.power}</p><p class="eyebrow">A courtyard outside time</p><h1 id="overlay-title">KAALACHAKRA</h1><p class="subtitle">Gather each festival’s offerings, weave echoes around the courtyard, and unite all four seasons.</p><div class="chapters" aria-label="Choose a chapter">${CHAPTER_IDS.map(
       (id) => {
         const done = this.snapshot.progress.completedChapters.includes(id);
         const stars = this.snapshot.progress.bestStars[id] ?? 0;
+        const bestScore = this.snapshot.progress.bestScores[id] ?? 0;
         const chapter = CHAPTERS[id];
         const starText = stars > 0 ? ` · ${"★".repeat(stars)}${"☆".repeat(3 - stars)}` : "";
+        const scoreText = bestScore > 0 ? ` · ${bestScore} pts` : "";
         return button(
           `chapter-${id}`,
-          `<span class="chapter-row"><strong>${chapter.title}</strong><span class="chapter-icons">${chapter.roles.map((r) => icon(r)).join("")}</span></span><small>${done ? `Complete${starText} · replay anytime` : `${chapter.roles.length} echoes · offerings + gate puzzle`}</small>`,
+          `<span class="chapter-row"><strong>${chapter.title}</strong><span class="chapter-icons">${chapter.roles.map((r) => icon(r)).join("")}</span></span><small>${done ? `Complete${starText}${scoreText}` : `${chapter.roles.length} echoes · offerings + gate puzzle`}</small>`,
           `class="chapter-card" aria-pressed="${this.selected === id}"`,
         );
       },
-    ).join("")}</div><details class="how"><summary>How Echoes Work</summary><ol><li>Follow the glowing tile beacon to gather your festival’s 2 courtyard offerings.</li><li>Step onto your festival plinth and press <strong>Space</strong> to seal your echo.</li><li>Navigate past locked gates once earlier echoes open them, then hold all stations for 2 seconds!</li></ol></details>${this.settings()}${button("begin", "Begin", 'class="primary begin"')}</section>`;
+    ).join("")}</div><details class="how"><summary>How Echoes Work</summary><ol><li>Follow the glowing tile beacon to gather your festival’s 2 courtyard offerings (or toggle <strong>Guided</strong> off for +20% Pure Puzzle score).</li><li>Step onto your festival plinth and press <strong>Space</strong> to seal your echo.</li><li>Navigate past locked gates once earlier echoes open them, then hold all stations for 2 seconds!</li></ol></details>${this.settings()}${button("begin", "Begin", 'class="primary begin"')}</section>`;
   }
 
   private play(): string {
@@ -207,6 +233,14 @@ export class GameHUD {
       };
     }
 
+    if (!this.snapshot.progress.coachEnabled) {
+      return {
+        hint: meta.contextualHint,
+        stepBadge: "Pure Puzzle +20%",
+        recommendedControl: null,
+      };
+    }
+
     const plan = computeNextMovePlan(chapter, sim);
     if (plan.blockedByGate) {
       const prereq =
@@ -260,8 +294,10 @@ export class GameHUD {
       s.sealedTapes.length,
       s.muted,
       s.reducedMotion,
+      s.progress.coachEnabled,
       this.lowQuality,
       this.selected,
+      this.spotlight,
       s.progress.completedChapters.join(","),
     ].join(":");
     if (key !== this.renderKey) {
@@ -274,7 +310,9 @@ export class GameHUD {
         ? this.play()
         : `<div class="overlay">${title ? this.title() : this.modal()}</div>`;
       if (!playing && !wasDialog) this.returnFocus = active;
-      if (focusAction) {
+      if (focusAction && !focusAction.startsWith("preview-")) {
+        this.element.querySelector<HTMLElement>(`[data-action="${focusAction}"]`)?.focus({ preventScroll: true });
+      } else if (focusAction?.startsWith("preview-")) {
         this.element.querySelector<HTMLElement>(`[data-action="${focusAction}"]`)?.focus({ preventScroll: true });
       }
       if (!playing && (!wasDialog || !this.element.contains(document.activeElement))) {
@@ -362,6 +400,12 @@ export class GameHUD {
     const target = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
     if (!target || target.disabled) return;
     const action = target.dataset.action!;
+    if (action.startsWith("preview-")) {
+      this.spotlight = action.slice(8) as RoleId;
+      this.options.onSpotlightChange?.(this.spotlight);
+      this.render();
+      return;
+    }
     if (action.startsWith("chapter-")) {
       this.selected = Number(action.slice(8)) as ChapterId;
       this.render();
@@ -387,6 +431,9 @@ export class GameHUD {
         break;
       case "mute":
         this.controller.toggleMute();
+        break;
+      case "coach":
+        this.controller.toggleCoach();
         break;
       case "motion":
         this.controller.setReducedMotion(!this.snapshot.reducedMotion);
