@@ -424,8 +424,19 @@ button[data-recommended="true"]:not(:disabled) {
 .dpad {
   display: grid;
   grid-template-columns: repeat(3, 48px) 66px;
-  grid-template-rows: 45px 45px;
+  grid-template-rows: auto 45px 45px;
   gap: 6px;
+}
+.dpad-hint {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--gold);
+  opacity: 0.92;
+  padding-bottom: 1px;
 }
 .direction {
   padding: 3px;
@@ -440,23 +451,23 @@ button[data-recommended="true"]:not(:disabled) {
 }
 .dir-U {
   grid-column: 2;
-  grid-row: 1;
+  grid-row: 2;
 }
 .dir-L {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 3;
 }
 .dir-D {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 3;
 }
 .dir-R {
   grid-column: 3;
-  grid-row: 2;
+  grid-row: 3;
 }
 .wait {
   grid-column: 4;
-  grid-row: 2;
+  grid-row: 3;
   padding: 5px;
 }
 .actions {
@@ -507,11 +518,11 @@ button[data-recommended="true"]:not(:disabled) {
   overscroll-behavior: contain;
 }
 .sheet {
-  width: 410px;
+  width: 420px;
   flex-shrink: 0;
   border: 1px solid #fff9e733;
-  border-radius: 28px;
-  padding: 30px;
+  border-radius: 26px;
+  padding: 22px 24px;
   background: rgba(247, 243, 233, 0.96);
   color: var(--ink);
   box-shadow: 0 24px 90px #080a1550;
@@ -618,15 +629,49 @@ button[data-recommended="true"]:not(:disabled) {
   text-align: center;
 }
 .title-sheet h1 {
-  font-size: 27px;
+  font-size: 25px;
   letter-spacing: 0.08em;
   font-weight: 500;
-  margin-bottom: 12px;
+  margin-bottom: 6px;
 }
 .subtitle {
-  font-size: 12px;
+  font-size: 11px;
   color: #67616a;
-  margin-bottom: 24px;
+  margin-bottom: 10px;
+}
+.howto-box {
+  margin-bottom: 12px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(41, 43, 60, 0.06);
+  border: 1px solid rgba(41, 43, 60, 0.14);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #3d3847;
+}
+.howto-box strong {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #7d5b20;
+  margin-bottom: 4px;
+}
+.howto-box ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.howto-box li {
+  margin: 2px 0;
+}
+.howto-box kbd {
+  margin-left: 0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(41, 43, 60, 0.12);
+  color: #252535;
+  opacity: 1;
+  font-weight: 600;
 }
 .chapters {
   display: grid;
@@ -935,12 +980,15 @@ button[data-recommended="true"]:not(:disabled) {
   .dpad {
     padding: 6px;
     grid-template-columns: repeat(3, 45px);
-    grid-template-rows: repeat(3, 45px);
+    grid-template-rows: auto repeat(3, 45px);
     gap: 3px;
     border-radius: 16px;
   }
+  .dpad-hint {
+    font-size: 8px;
+  }
   .dpad .wait {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 1/-1;
   }
   .direction kbd {

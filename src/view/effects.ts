@@ -339,13 +339,13 @@ export class FestivalEffects {
     this.root.add(this.relicGroup);
 
     // Next-Move Tile Waypoint Beacon
-    this.beaconRing.position.y = 0.175;
+    this.beaconRing.position.y = 0.18;
     this.beaconChevron = new THREE.Mesh(
-      new THREE.ConeGeometry(0.16, 0.34, 4),
-      new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.94 }),
+      new THREE.ConeGeometry(0.19, 0.4, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffdf6b, transparent: true, opacity: 0.98 }),
     );
     this.beaconChevron.rotation.x = Math.PI / 2;
-    this.beaconChevron.position.y = 0.34;
+    this.beaconChevron.position.y = 0.4;
     this.beaconGroup.add(this.beaconRing, this.beaconChevron);
     this.root.add(this.beaconGroup);
   }
@@ -456,12 +456,17 @@ export class FestivalEffects {
     this.beaconGroup.visible = showBeacon;
     if (showBeacon) {
       const target = nextMoveTarget(s);
+      const lunge = reduced ? 0 : Math.sin(t * 5.5) * 0.11;
       this.beaconGroup.position.set(target.x, 0, target.z);
-      const pulse = reduced ? 1 : 1 + Math.sin(t * 5) * 0.1;
+      const pulse = reduced ? 1 : 1 + Math.sin(t * 5.5) * 0.12;
       this.beaconRing.scale.setScalar(pulse);
       this.beaconChevron.visible = !target.isStation;
       this.beaconChevron.rotation.y = target.angle;
-      this.beaconChevron.position.y = reduced ? 0.32 : 0.32 + Math.sin(t * 5) * 0.06;
+      this.beaconChevron.position.set(
+        Math.sin(target.angle) * lunge,
+        reduced ? 0.38 : 0.38 + Math.sin(t * 5.5) * 0.06,
+        Math.cos(target.angle) * lunge,
+      );
     }
 
     // Diwali mirror + dual-layer light beam

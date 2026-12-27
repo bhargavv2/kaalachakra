@@ -13,9 +13,21 @@ interface PanelEntry {
   readonly targetScale: THREE.Vector3;
 }
 
+function createCurvedPlane(width: number, height: number, curveDepth: number): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(width, height, 24, 1);
+  const posAttr = geo.attributes.position;
+  const halfW = width / 2;
+  for (let v = 0; v < posAttr.count; v++) {
+    const px = posAttr.getX(v);
+    posAttr.setZ(v, -Math.pow(px / halfW, 2) * curveDepth);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
  * Renders the four illustrated festival backdrops (Holi, Diwali, Sankranti, Onam)
- * on 3D perspective planes with depth parallax, brass frames, and floating particles.
+ * on 3D perspective planes with depth parallax, flush brass frames, and floating particles.
  */
 export class Backdrop3D {
   readonly active: boolean;
@@ -87,34 +99,27 @@ export class Backdrop3D {
         tex.colorSpace = THREE.SRGBColorSpace;
         this.textures.push(tex);
 
-        // Curved-feel 3D image plane
-        const imageGeo = new THREE.PlaneGeometry(7.2, 4.05, 16, 1);
-        const posAttr = imageGeo.attributes.position;
-        for (let v = 0; v < posAttr.count; v++) {
-          const px = posAttr.getX(v);
-          posAttr.setZ(v, -Math.pow(px / 3.6, 2) * 0.35);
-        }
-        imageGeo.computeVertexNormals();
-
+        // Curved 3D image plane and flush curved brass border matching the exact curvature
+        const imageGeo = createCurvedPlane(7.2, 4.05, 0.28);
         const imageMat = new THREE.MeshBasicMaterial({
           map: tex,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.96,
         });
         const mesh = new THREE.Mesh(imageGeo, imageMat);
 
-        // Sculpted 3D brass/festival backing & rim frame for tangible 3D depth
+        const frameGeo = createCurvedPlane(7.38, 4.21, 0.28);
         const frameMat = new THREE.MeshStandardMaterial({
           color: 0xd99b38,
           emissive: COLORS[i],
-          emissiveIntensity: 0.22,
+          emissiveIntensity: 0.25,
           metalness: 0.55,
-          roughness: 0.32,
+          roughness: 0.3,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.96,
         });
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(7.45, 4.28, 0.14), frameMat);
-        frame.position.z = -0.32;
+        const frame = new THREE.Mesh(frameGeo, frameMat);
+        frame.position.z = -0.025;
 
         group.add(frame, mesh);
         this.scene.add(group);
@@ -216,49 +221,52 @@ export class Backdrop3D {
     const activeIdx = ROLES.indexOf(activeRole);
     const spotlightIdx = spotlightRole ? ROLES.indexOf(spotlightRole) : -1;
 
+    // Cover-scale computation so the active stage backdrop fills 100% of any viewport edge-to-edge
+    const visHeight = 2 * 9.6 * Math.tan((48 * Math.PI) / 360);
+    const visWidth = visHeight * this.camera.aspect;
+    const coverScale = Math.max(visHeight / 4.05, visWidth / 7.2) * 1.12;
+
     this.panels.forEach((panel, i) => {
       if (isGallery) {
-        // 3D Panorama Gallery placing all 4 angled brass-framed paintings visibly around the viewport
-        const xOffsets = [-4.8, 4.8, -1.5, 5.1];
-        const yOffsets = [2.15, 2.1, -2.2, -2.15];
-        const zOffsets = [-1.4, -1.0, -1.6, -1.1];
-        const yawOffsets = [0.34, -0.34, 0.2, -0.36];
-        const pitchOffsets = [-0.1, -0.08, 0.1, 0.09];
-        const sway = this.reducedMotion ? 0 : Math.sin(t * 0.7 + i * 1.4) * 0.12;
+        // 3D Panorama Gallery placing all 4 flush-framed paintings neatly around the viewport
+        const compact = this.camera.aspect < 1.1;
+        const xOffsets = compact ? [-1.8, 1.8, -1.8, 1.8] : [-4.5, 4.6, -1.35, 4.7];
+        const yOffsets = compact ? [2.5, 2.5, -2.5, -2.5] : [2.1, 2.05, -2.15, -2.1];
+        const zOffsets = [-1.4, -1.0, -1.5, -1.1];
+        const yawOffsets = [0.28, -0.28, 0.18, -0.3];
+        const pitchOffsets = [-0.08, -0.07, 0.08, 0.07];
+        const sway = this.reducedMotion ? 0 : Math.sin(t * 0.7 + i * 1.4) * 0.1;
         const highlighted = i === spotlightIdx;
 
         panel.targetPos.set(
           xOffsets[i],
           yOffsets[i] + sway,
-          zOffsets[i] + (highlighted ? 0.9 : 0),
+          zOffsets[i] + (highlighted ? 0.85 : 0),
         );
-        panel.targetRot.set(pitchOffsets[i] * (highlighted ? 0.6 : 1), yawOffsets[i] * (highlighted ? 0.7 : 1), 0);
-        const s = highlighted ? 0.9 : 0.76;
+        panel.targetRot.set(pitchOffsets[i] * (highlighted ? 0.55 : 1), yawOffsets[i] * (highlighted ? 0.65 : 1), 0);
+        const baseScale = compact ? 0.48 : 0.74;
+        const s = highlighted ? baseScale * 1.16 : baseScale;
         panel.targetScale.set(s, s, s);
-        panel.frameMat.emissiveIntensity += ((highlighted ? 0.7 : 0.22) - panel.frameMat.emissiveIntensity) * lerpFactor;
-        panel.imageMat.opacity += ((highlighted ? 1 : 0.9) - panel.imageMat.opacity) * lerpFactor;
-        panel.frameMat.opacity += ((highlighted ? 1 : 0.88) - panel.frameMat.opacity) * lerpFactor;
+        panel.frameMat.emissiveIntensity += ((highlighted ? 0.7 : 0.25) - panel.frameMat.emissiveIntensity) * lerpFactor;
+        panel.imageMat.opacity += ((highlighted ? 1 : 0.92) - panel.imageMat.opacity) * lerpFactor;
+        panel.frameMat.opacity += ((highlighted ? 1 : 0.94) - panel.frameMat.opacity) * lerpFactor;
       } else if (i === activeIdx) {
-        // Active festival painting sweeps forward into expansive 3D perspective stage
-        const swayY = this.reducedMotion ? 0 : Math.sin(t * 0.45) * 0.05;
-        const swayYaw = this.reducedMotion ? 0 : Math.sin(t * 0.3) * 0.04;
+        // Active festival curved 3D backdrop covers the full stage edge-to-edge with subtle 3D parallax
+        const swayY = this.reducedMotion ? 0 : Math.sin(t * 0.45) * 0.04;
+        const swayYaw = this.reducedMotion ? 0 : Math.sin(t * 0.3) * 0.025 + this.pointer.x * 0.03;
         panel.targetPos.set(0, swayY, -0.4);
-        panel.targetRot.set(0.03, swayYaw, 0);
-        panel.targetScale.set(1.75, 1.75, 1.75);
-        panel.frameMat.emissiveIntensity += (0.4 - panel.frameMat.emissiveIntensity) * lerpFactor;
-        panel.imageMat.opacity += (0.94 - panel.imageMat.opacity) * lerpFactor;
-        panel.frameMat.opacity += (0.88 - panel.frameMat.opacity) * lerpFactor;
+        panel.targetRot.set(0.02, swayYaw, 0);
+        panel.targetScale.set(coverScale, coverScale, coverScale);
+        panel.frameMat.emissiveIntensity += (0.35 - panel.frameMat.emissiveIntensity) * lerpFactor;
+        panel.imageMat.opacity += (0.96 - panel.imageMat.opacity) * lerpFactor;
+        panel.frameMat.opacity += (0.96 - panel.frameMat.opacity) * lerpFactor;
       } else {
-        // Other 3 festivals hover softly on the 3D wings in depth
-        const rel = i - activeIdx;
-        const side = rel < 0 ? -1 : 1;
-        const dist = Math.abs(rel);
-        const sway = this.reducedMotion ? 0 : Math.cos(t * 0.55 + i) * 0.15;
-        panel.targetPos.set(side * (4.9 + dist * 1.2), (i % 2 ? 0.9 : -0.9) + sway, -3.4 - dist * 1.1);
-        panel.targetRot.set(0, -side * 0.52, 0);
-        panel.targetScale.set(0.62, 0.62, 0.62);
-        panel.imageMat.opacity += (0.45 - panel.imageMat.opacity) * lerpFactor;
-        panel.frameMat.opacity += (0.55 - panel.frameMat.opacity) * lerpFactor;
+        // Keep inactive festival panels hidden during gameplay so no edge rectangles peek behind borders
+        panel.targetPos.set(0, 0, -8);
+        panel.targetRot.set(0, 0, 0);
+        panel.targetScale.set(0.5, 0.5, 0.5);
+        panel.imageMat.opacity += (0 - panel.imageMat.opacity) * lerpFactor;
+        panel.frameMat.opacity += (0 - panel.frameMat.opacity) * lerpFactor;
       }
 
       panel.group.position.lerp(panel.targetPos, lerpFactor);

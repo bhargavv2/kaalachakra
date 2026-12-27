@@ -16,8 +16,8 @@ export const GRID_MIN = -3;
 export const GRID_MAX = 3;
 
 export const TICKS_PER_COMMAND = 10;
-export const SLOTS_PER_TAKE = 180;
-export const TOTAL_TICKS = TICKS_PER_COMMAND * SLOTS_PER_TAKE; // 1800 (30s)
+export const SLOTS_PER_TAKE = 360;
+export const TOTAL_TICKS = TICKS_PER_COMMAND * SLOTS_PER_TAKE; // 3600 (60s)
 export const WIN_HOLD_TICKS = 120;
 
 export const CENTER_CELL: GridPos = [0, 0];

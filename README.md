@@ -66,7 +66,7 @@ flowchart LR
 ```
 
 ### Simulation Invariants
-- **Fixed 60 Hz Determinism**: `requestAnimationFrame` accumulates elapsed frame deltas clamped to `100 ms` and steps `1/60 s` ticks (`1800` ticks / `180` command slots per 30-second take). Render frame rate (`30 fps`, `60 fps`, or `120 fps`) never alters simulation timing.
+- **Fixed 60 Hz Determinism**: `requestAnimationFrame` accumulates elapsed frame deltas clamped to `100 ms` and steps `1/60 s` ticks (`3600` ticks / `360` command slots per 60-second take). Render frame rate (`30 fps`, `60 fps`, or `120 fps`) never alters simulation timing.
 - **Snapshot Gate Resolution**: At every command boundary (`tick % 10 === 9`), all actors resolve simultaneously against the same `before` snapshot of station occupancy, mirror direction, and kite line state. Gates restrict entry only; echoes pass through one another freely.
 - **Two-Second Harmony**: Completing a chapter requires all active roles to occupy their stations simultaneously for `120` consecutive ticks (`2.0 s`), resetting on any gap.
 
@@ -94,7 +94,7 @@ kaalachakra/
 │   │   ├── effects.ts          # Gulal particle pool, beam, kite ribbon, ripples, harmony ring
 │   │   └── fallback2d.ts       # Canvas 2D courtyard renderer
 │   └── ui/
-│       ├── hud.ts              # Title, HUD, 30s timeline strip, touch dock, and modals
+│       ├── hud.ts              # Title, HUD, 60s timeline strip, touch dock, and modals
 │       ├── icons.ts            # Layered 3D-styled inline SVG festival emblems
 │       └── styles.css          # Minimal luminous theme and responsive layout
 ├── public/
