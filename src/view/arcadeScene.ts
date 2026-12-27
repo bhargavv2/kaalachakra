@@ -172,22 +172,21 @@ export class ArcadeScene3D implements ArcadeRenderer {
   private readonly holiTargetPool: THREE.Group[] = [];
   private readonly holiProjPool: THREE.Mesh[] = [];
 
-  // Diwali dynamic pools
-  private readonly diyaMeshes: Array<{
-    baseMat: THREE.MeshStandardMaterial;
-    padMat: THREE.MeshBasicMaterial;
-    ring: THREE.Mesh;
-    flame: THREE.Mesh;
-    halo: THREE.Mesh;
-  }> = [];
-  private readonly diwaliWind = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.5, 0.45),
-    new THREE.MeshBasicMaterial({ color: 0xa5f3fc, transparent: true, opacity: 0, side: THREE.DoubleSide }),
-  );
+  // Diwali dynamic pools (palace diyas + rising Sky Shot rockets — zero white wind strip!)
+  private readonly diyaFlames: THREE.Mesh[] = [];
+  private readonly diwaliRocketPool: THREE.Group[] = [];
 
-  // Sankranti dynamic pools
+  // Sankranti dynamic pools (rooftops, stars, cyan rings, rival kites, flapping crows)
   private readonly rooftopRows: THREE.Group[] = [];
-  private readonly skyEntityPool: THREE.Group[] = [];
+  private readonly skyEntityPool: Array<{
+    group: THREE.Group;
+    star: THREE.Mesh;
+    powerRing: THREE.Mesh;
+    rival: THREE.Group;
+    crow: THREE.Group;
+    wingL: THREE.Mesh;
+    wingR: THREE.Mesh;
+  }> = [];
   private playerKite = new THREE.Group();
   private kiteAura = new THREE.Mesh();
 
@@ -363,93 +362,90 @@ export class ArcadeScene3D implements ArcadeRenderer {
     this.worldRoots.set('diwali', root);
     this.scene.add(root);
 
-    // 3 Stepped sandstone palace terraces
-    const terraceColors = [0x4c2944, 0x5c334e, 0x6f3e59];
-    for (let row = 0; row < 3; row++) {
-      const tier = new THREE.Mesh(
-        new THREE.BoxGeometry(9.6, 0.35 + (2 - row) * 0.28, 2.1),
-        new THREE.MeshStandardMaterial({ color: terraceColors[row], roughness: 0.85 }),
-      );
-      tier.position.set(0, (2 - row) * 0.22 - 0.1, -2.0 + row * 2.0);
-      root.add(tier);
-    }
+    // Night Sky Palace Courtyard
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(10.6, 8.2),
+      new THREE.MeshStandardMaterial({ color: 0x221633, roughness: 0.9 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, -0.04, 0.1);
+    root.add(floor);
 
-    // Grand Palace Back Wall + Arches
+    // Illuminated Sandstone Palace Step & Pillars along the back
+    const ledge = new THREE.Mesh(
+      new THREE.BoxGeometry(10.2, 0.45, 1.3),
+      new THREE.MeshStandardMaterial({ color: 0x5c334e, roughness: 0.8 }),
+    );
+    ledge.position.set(0, 0.15, 2.85);
+    root.add(ledge);
+
     for (let i = -2; i <= 2; i++) {
       const col = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.22, 0.26, 2.1, 10),
+        new THREE.CylinderGeometry(0.22, 0.26, 2.2, 10),
         new THREE.MeshStandardMaterial({ color: 0xd99b38, roughness: 0.45 }),
       );
-      col.position.set(i * 2.1, 1.05, -3.35);
+      col.position.set(i * 2.2, 1.05, -3.55);
       root.add(col);
+    }
+
+    // Warm Glowing Brass Diyas lining the palace steps
+    for (let i = 0; i < 7; i++) {
+      const x = -3.3 + i * 1.1;
+      const bowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.12, 0.16, 12),
+        new THREE.MeshStandardMaterial({ color: 0xd99b38, metalness: 0.5, roughness: 0.3 }),
+      );
+      bowl.position.set(x, 0.46, 2.75);
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.11, 0.32, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffea75 }),
+      );
+      flame.position.set(x, 0.68, 2.75);
+      root.add(bowl, flame);
+      this.diyaFlames.push(flame);
     }
 
     // City people holding festival lanterns
     const crowd: CityPerson[] = [];
     for (let i = 0; i < 8; i++) {
       const p = makeSpectator(i % 2 === 0 ? 0xffb72b : 0xf97316, 0xf0be8e, true);
-      p.group.position.set(-3.7 + i * 1.05, 0.65, -2.95);
+      p.group.position.set(-3.7 + i * 1.05, 0.0, -3.15);
       crowd.push(p);
       root.add(p.group);
     }
     this.spectators.set('diwali', crowd);
 
-    // 12 Interactive Brass Diyas flush on top of each terrace
-    for (let row = 0; row < 3; row++) {
-      const tierH = 0.35 + (2 - row) * 0.28;
-      const tierCenterY = (2 - row) * 0.22 - 0.1;
-      const y = tierCenterY + tierH / 2 + 0.01;
-      for (let col = 0; col < 4; col++) {
-        const x = -2.8 + col * 1.86;
-        const z = -2.0 + row * 2.0;
+    // Pre-allocated Pool of 14 Rising Sky Shot Fireworks
+    for (let i = 0; i < 14; i++) {
+      const rg = new THREE.Group();
+      const pad = new THREE.Mesh(
+        new THREE.CircleGeometry(0.55, 20),
+        new THREE.MeshBasicMaterial({ color: 0x100b1d, transparent: true, opacity: 0.72 }),
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.02;
 
-        const g = new THREE.Group();
-        g.position.set(x, y, z);
+      const shell = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 0.85, 10),
+        new THREE.MeshStandardMaterial({ color: 0xffb72b, emissive: 0xff9800, emissiveIntensity: 0.8 }),
+      );
+      shell.rotation.x = -Math.PI / 3;
+      shell.position.y = 0.65;
+      shell.name = 'shell';
 
-        const padMat = new THREE.MeshBasicMaterial({ color: 0x110d1b });
-        const pad = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), padMat);
-        pad.rotation.x = -Math.PI / 2;
-        pad.position.y = 0.02;
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.52, 0.06, 8, 22),
+        new THREE.MeshBasicMaterial({ color: 0xffe885 }),
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 0.58;
+      halo.name = 'halo';
 
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.42, 0.56, 24),
-          new THREE.MeshBasicMaterial({ color: 0xffd56b, side: THREE.DoubleSide }),
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.04;
-
-        const baseMat = new THREE.MeshStandardMaterial({
-          color: 0xd99b38,
-          emissive: 0x451a03,
-          emissiveIntensity: 0.2,
-          metalness: 0.5,
-          roughness: 0.35,
-        });
-        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.18, 0.22, 16), baseMat);
-        bowl.position.y = 0.14;
-
-        const flame = new THREE.Mesh(
-          new THREE.ConeGeometry(0.16, 0.44, 10),
-          new THREE.MeshBasicMaterial({ color: 0xffea75 }),
-        );
-        flame.position.y = 0.46;
-
-        const halo = new THREE.Mesh(
-          new THREE.TorusGeometry(0.36, 0.035, 8, 20),
-          new THREE.MeshBasicMaterial({ color: 0xfff3b0 }),
-        );
-        halo.rotation.x = Math.PI / 2;
-        halo.position.y = 0.34;
-
-        g.add(pad, ring, bowl, flame, halo);
-        root.add(g);
-        this.diyaMeshes.push({ baseMat, padMat, ring, flame, halo });
-      }
+      rg.add(pad, shell, halo);
+      rg.visible = false;
+      this.diwaliRocketPool.push(rg);
+      root.add(rg);
     }
-
-    this.diwaliWind.rotation.x = -Math.PI / 2;
-    this.diwaliWind.position.set(0, 0.9, 0);
-    root.add(this.diwaliWind);
   }
 
   private buildSankrantiWorld(): void {
@@ -457,55 +453,66 @@ export class ArcadeScene3D implements ArcadeRenderer {
     this.worldRoots.set('sankranti', root);
     this.scene.add(root);
 
-    // Scrolling painted Indian city rooftops below the sky arena
-    const roofColors = [0xf28482, 0xf6bd60, 0x84a59d, 0xf5cac3];
+    // Scenic Twilight City Rooftops well below the kite flight plane
+    const roofColors = [0x3b4266, 0x5c425e, 0x3b5863, 0x4b3c52];
     for (let r = 0; r < 6; r++) {
       const row = new THREE.Group();
-      row.position.set(0, -1.75, -9 + r * 3);
+      row.position.set(0, -2.55, -9 + r * 3);
       for (let c = -3; c <= 3; c++) {
         const w = 1.45;
-        const h = 0.65 + ((Math.abs(c) + r) % 3) * 0.28;
+        const h = 0.55 + ((Math.abs(c) + r) % 3) * 0.22;
         const b = new THREE.Mesh(
           new THREE.BoxGeometry(w, h, 2.3),
-          new THREE.MeshStandardMaterial({ color: roofColors[(Math.abs(c) + r) % 4], roughness: 0.85 }),
+          new THREE.MeshStandardMaterial({ color: roofColors[(Math.abs(c) + r) % 4], roughness: 0.9 }),
         );
         b.position.set(c * 1.75, h * 0.5, 0);
         row.add(b);
-        if ((c + r) % 2 === 0) {
-          const person = makeSpectator(GULAL_COLORS[(c + r + 8) % 4]);
-          person.group.scale.setScalar(0.65);
-          person.group.position.set(c * 1.75, h, 0);
-          row.add(person.group);
-        }
       }
       this.rooftopRows.push(row);
       root.add(row);
     }
 
-    this.playerKite = makeDiamondKite(0x2ec7f6, 0xffe484, 1.15);
-    this.playerKite.position.set(0, 0.4, 2.1);
+    // Player Sky-Blue & Gold Kite with Slash Aura Halo
+    this.playerKite = makeDiamondKite(0x2ec7f6, 0xffe484, 1.25);
+    this.playerKite.position.set(0, 0.7, 2.1);
     this.kiteAura = new THREE.Mesh(
-      new THREE.TorusGeometry(0.68, 0.045, 8, 24),
+      new THREE.TorusGeometry(0.85, 0.08, 8, 24),
       new THREE.MeshBasicMaterial({ color: 0xffe885, transparent: true, opacity: 0 }),
     );
     this.kiteAura.rotation.x = Math.PI / 2;
     this.playerKite.add(this.kiteAura);
     root.add(this.playerKite);
 
-    for (let i = 0; i < 16; i++) {
-      const eg = new THREE.Group();
-      const mesh = makeDiamondKite(0xf43f8e, 0xffffff, 0.9);
-      mesh.name = 'model';
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.45, 0.04, 8, 18),
-        new THREE.MeshBasicMaterial({ color: 0xffdf6b }),
+    // Pool of 18 Distinct Sky Objects (Stars, Turbo Rings, Rival Kites, Flapping Crows)
+    for (let i = 0; i < 18; i++) {
+      const group = new THREE.Group();
+
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xf59e0b, emissiveIntensity: 1.0 }),
       );
-      ring.rotation.x = Math.PI / 2;
-      ring.name = 'ring';
-      eg.add(mesh, ring);
-      eg.visible = false;
-      this.skyEntityPool.push(eg);
-      root.add(eg);
+
+      const powerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.58, 0.09, 10, 24),
+        new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x0ea5e9, emissiveIntensity: 0.95 }),
+      );
+
+      const rival = makeDiamondKite(0xf43f8e, 0xffffff, 1.0);
+
+      const crow = new THREE.Group();
+      const crowMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.58, 6), crowMat);
+      body.rotation.x = Math.PI / 2;
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.24), crowMat);
+      wingL.position.set(-0.28, 0.04, 0);
+      const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.24), crowMat);
+      wingR.position.set(0.28, 0.04, 0);
+      crow.add(body, wingL, wingR);
+
+      group.add(star, powerRing, rival, crow);
+      group.visible = false;
+      this.skyEntityPool.push({ group, star, powerRing, rival, crow, wingL, wingR });
+      root.add(group);
     }
   }
 
@@ -648,18 +655,22 @@ export class ArcadeScene3D implements ArcadeRenderer {
       if (ev.type === 'holi_hit') {
         this.burst(ev.x, ev.y, ev.z, ev.golden ? 54 : 28, ev.golden ? 0xffe885 : GULAL_COLORS[ev.combo % 4]);
         if (ev.golden) this.shakeTimer = 0.22;
-      } else if (ev.type === 'holi_decoy' || ev.type === 'hit_hazard') {
+      } else if (ev.type === 'holi_decoy' || ev.type === 'diwali_fizzle' || ev.type === 'hit_hazard') {
         this.burst(ev.x, ev.y, ev.z, 24, 0x64748b);
-        this.shakeTimer = 0.24;
-      } else if (ev.type === 'diya_lit') {
-        this.burst(ev.x, ev.y + 0.3, ev.z, ev.chain ? 38 : 18, 0xffc457);
-        if (ev.chain) this.shakeTimer = 0.18;
-      } else if (ev.type === 'kite_star') {
-        this.burst(ev.x, ev.y, 2.1, 24, ev.power ? 0x38bdf8 : 0xffdf6b);
-        if (ev.power) this.shakeTimer = 0.18;
-      } else if (ev.type === 'kite_cut') {
-        this.burst(ev.x, ev.y, 2.1, 40, 0xf43f8e);
         this.shakeTimer = 0.22;
+      } else if (ev.type === 'diwali_shot') {
+        const col = GULAL_COLORS[ev.colorIndex % 4];
+        this.burst(ev.x, ev.y + 0.35, ev.z, ev.mega ? 64 : 36, ev.mega ? 0xffe885 : col);
+        this.burst(ev.x, ev.y + 0.65, ev.z, ev.mega ? 40 : 18, 0xffea75);
+        if (ev.mega) this.shakeTimer = 0.24;
+      } else if (ev.type === 'kite_star') {
+        this.burst(ev.x, 0.7, 2.1, 26, ev.power ? 0x38bdf8 : 0xffdf6b);
+        if (ev.power) this.shakeTimer = 0.18;
+      } else if (ev.type === 'kite_slash') {
+        this.burst(ev.x, 0.7, 2.1, 22, 0xffe885);
+      } else if (ev.type === 'kite_cut') {
+        this.burst(ev.x, 0.7, 2.1, 46, 0xf43f8e);
+        this.shakeTimer = 0.24;
       } else if (ev.type === 'boat_pickup') {
         this.burst(ev.x, 0.25, 2.0, 22, ev.boost ? 0x38bdf8 : 0xf43f8e);
         if (ev.boost) this.shakeTimer = 0.16;
@@ -761,81 +772,97 @@ export class ArcadeScene3D implements ArcadeRenderer {
   }
 
   private syncDiwali(w: NonNullable<ArcadeSnapshot['diwali']>, t: number, reduced: boolean): void {
-    this.camera.position.set(0, 7.2, 6.8);
-    this.camera.lookAt(0, 0.25, 0);
+    this.camera.position.set(0, 6.8, 6.9);
+    this.camera.lookAt(0, 0.35, -0.35);
 
-    w.diyas.forEach((diya, idx) => {
-      const m = this.diyaMeshes[idx];
-      if (!m) return;
-      m.flame.visible = diya.lit;
-      m.halo.visible = diya.lit || diya.golden;
-      m.ring.visible = !diya.lit;
-      m.padMat.color.setHex(diya.lit ? 0x3b2210 : 0x0b0914);
-
-      if (diya.lit) {
-        m.baseMat.emissive.setHex(0xb45309);
-        m.baseMat.emissiveIntensity = 0.45;
-        (m.halo.material as THREE.MeshBasicMaterial).color.setHex(0xffe885);
-        if (!reduced) {
-          const s = 1 + Math.sin(t * 10 + idx) * 0.16;
-          m.flame.scale.set(s, 1 + Math.cos(t * 12 + idx) * 0.2, s);
-        }
-      } else {
-        m.baseMat.emissive.setHex(diya.golden ? 0xf59e0b : 0x1e1b2e);
-        m.baseMat.emissiveIntensity = diya.golden ? 0.9 : 0.1;
-        (m.ring.material as THREE.MeshBasicMaterial).color.setHex(diya.golden ? 0xffef7a : 0xff9800);
-        (m.halo.material as THREE.MeshBasicMaterial).color.setHex(0xffdf6b);
-        if (!reduced) {
-          const p = 1 + Math.sin(t * 6 + idx) * 0.12;
-          m.ring.scale.setScalar(p);
-        }
+    this.diyaFlames.forEach((flame, idx) => {
+      if (!reduced) {
+        const pulse = w.terraceGlow + Math.sin(t * 11 + idx) * 0.18;
+        flame.scale.set(1, Math.max(0.65, pulse), 1);
       }
     });
 
-    (this.diwaliWind.material as THREE.MeshBasicMaterial).opacity = w.windActive > 0 ? 0.32 : 0;
-    if (w.windActive > 0) {
-      this.diwaliWind.position.x = w.windDirection * (1 - w.windActive) * 4;
-    }
+    this.diwaliRocketPool.forEach((rg, idx) => {
+      const rocket = w.rockets[idx];
+      if (!rocket) {
+        rg.visible = false;
+        return;
+      }
+      rg.visible = true;
+      const heightY = Math.max(0.35, (2.7 - rocket.z) * 0.32);
+      rg.position.set(rocket.x, 0, rocket.z);
+      const shell = rg.getObjectByName('shell') as THREE.Mesh;
+      const halo = rg.getObjectByName('halo') as THREE.Mesh;
+      const shellMat = shell.material as THREE.MeshStandardMaterial;
+      const haloMat = halo.material as THREE.MeshBasicMaterial;
+
+      const col =
+        rocket.kind === 'smoke'
+          ? 0x334155
+          : rocket.kind === 'mega'
+            ? 0xffea75
+            : GULAL_COLORS[rocket.colorIndex];
+      shell.position.y = heightY;
+      halo.position.y = heightY;
+      shellMat.color.setHex(col);
+      shellMat.emissive.setHex(rocket.kind === 'smoke' ? 0x0f172a : col);
+      shellMat.emissiveIntensity = rocket.kind === 'mega' ? 1.2 : rocket.kind === 'smoke' ? 0.2 : 0.75;
+      haloMat.color.setHex(rocket.kind === 'smoke' ? 0xef4444 : rocket.kind === 'mega' ? 0xffe885 : 0xffdf6b);
+      rg.scale.setScalar(rocket.kind === 'mega' ? 1.25 : 1);
+      if (!reduced) {
+        halo.rotation.y = t * 4;
+      }
+    });
   }
 
   private syncSankranti(w: NonNullable<ArcadeSnapshot['sankranti']>, t: number, reduced: boolean): void {
-    this.camera.position.set(0, 6.2, 6.6);
-    this.camera.lookAt(0, 0, -0.5);
+    // Angled Chase Camera looking ahead over twilight rooftops into clean open sky
+    this.camera.position.set(0, 4.7, 6.8);
+    this.camera.lookAt(0, 0.55, -1.3);
 
     this.rooftopRows.forEach((row, idx) => {
       const z = ((w.distance * 0.28 + idx * 3) % 18) - 10;
       row.position.z = z;
     });
 
-    this.playerKite.position.set(w.playerX, 0.55 + w.playerY * 0.55, 2.1);
+    this.playerKite.position.set(w.playerX, 0.7, 2.1);
     this.playerKite.rotation.z = w.playerTilt;
     this.playerKite.visible = w.invulnTimer <= 0 || Math.floor(t * 16) % 2 === 0;
-    (this.kiteAura.material as THREE.MeshBasicMaterial).opacity = w.boostTimer > 0 ? 0.78 : 0;
+    const auraActive = w.slashTimer > 0 || w.boostTimer > 0;
+    (this.kiteAura.material as THREE.MeshBasicMaterial).opacity = auraActive ? 0.92 : 0;
+    (this.kiteAura.material as THREE.MeshBasicMaterial).color.setHex(
+      w.slashTimer > 0 ? 0xff3b9a : 0xffe885,
+    );
+    if (!reduced && auraActive) {
+      this.kiteAura.scale.setScalar(1 + Math.sin(t * 18) * 0.12);
+    }
 
-    this.skyEntityPool.forEach((eg, idx) => {
+    this.skyEntityPool.forEach((entry, idx) => {
       const e = w.entities[idx];
       if (!e) {
-        eg.visible = false;
+        entry.group.visible = false;
         return;
       }
-      eg.visible = true;
-      eg.position.set(e.x, 0.55 + e.y * 0.55, e.z);
-      const ring = eg.getObjectByName('ring') as THREE.Mesh;
-      const col =
-        e.kind === 'star'
-          ? 0xffdf6b
-          : e.kind === 'power'
-            ? 0x38bdf8
-            : e.kind === 'rival'
-              ? GULAL_COLORS[e.colorIndex]
-              : 0x334155;
-      ring.visible = e.kind === 'star' || e.kind === 'power';
-      (ring.material as THREE.MeshBasicMaterial).color.setHex(col);
-      eg.scale.setScalar(e.kind === 'star' ? 0.72 : e.kind === 'crow' ? 0.85 : 1);
-      if (!reduced && e.kind === 'star') {
-        eg.rotation.y = t * 4;
-      } else {
-        eg.rotation.y = e.kind === 'rival' ? Math.PI : 0;
+      entry.group.visible = true;
+      entry.group.position.set(e.x, 0.7, e.z);
+
+      entry.star.visible = e.kind === 'star';
+      entry.powerRing.visible = e.kind === 'power';
+      entry.rival.visible = e.kind === 'rival';
+      entry.crow.visible = e.kind === 'crow';
+
+      if (e.kind === 'star' && !reduced) {
+        entry.star.rotation.y = t * 4.5 + idx;
+        entry.star.rotation.z = t * 2.2;
+      } else if (e.kind === 'power' && !reduced) {
+        entry.powerRing.rotation.z = t * 3;
+      } else if (e.kind === 'rival') {
+        entry.rival.rotation.y = Math.PI;
+        entry.rival.rotation.z = Math.sin(t * 4 + idx) * 0.18;
+      } else if (e.kind === 'crow' && !reduced) {
+        const flap = Math.sin(t * 15 + idx) * 0.55;
+        entry.wingL.rotation.z = flap;
+        entry.wingR.rotation.z = -flap;
       }
     });
   }

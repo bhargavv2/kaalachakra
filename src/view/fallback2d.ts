@@ -87,28 +87,26 @@ export class Fallback2DRenderer implements ArcadeRenderer {
   }
 
   private drawDiwali(c: CanvasRenderingContext2D, w: NonNullable<ArcadeSnapshot['diwali']>): void {
-    c.fillStyle = '#4c2944';
+    c.fillStyle = '#221633';
     c.fillRect(-4.8, -3.2, 9.6, 6.4);
-    for (const d of w.diyas) {
-      c.fillStyle = d.lit ? '#3b2210' : '#0b0914';
+    for (const r of w.rockets) {
+      c.fillStyle = '#100b1d';
       c.beginPath();
-      c.arc(d.x, d.z, 0.5, 0, Math.PI * 2);
+      c.arc(r.x, r.z, 0.5, 0, Math.PI * 2);
       c.fill();
-      c.strokeStyle = d.lit ? '#ffe885' : d.golden ? '#ffef7a' : '#ff9800';
+      c.strokeStyle = r.kind === 'smoke' ? '#ef4444' : r.kind === 'mega' ? '#ffea75' : '#ffb72b';
       c.lineWidth = 0.08;
       c.stroke();
-      if (d.lit) {
-        c.fillStyle = '#ffea75';
-        c.beginPath();
-        c.arc(d.x, d.z - 0.08, 0.2, 0, Math.PI * 2);
-        c.fill();
-      }
+      c.fillStyle = r.kind === 'smoke' ? '#334155' : r.kind === 'mega' ? '#ffea75' : GULAL_INKS[r.colorIndex];
+      c.beginPath();
+      c.arc(r.x, r.z - 0.14, 0.28, 0, Math.PI * 2);
+      c.fill();
     }
   }
 
   private drawSankranti(c: CanvasRenderingContext2D, w: NonNullable<ArcadeSnapshot['sankranti']>): void {
     c.fillStyle = '#0ea5e9';
-    c.globalAlpha = 0.2;
+    c.globalAlpha = 0.16;
     c.fillRect(-4.8, -3.6, 9.6, 7.2);
     c.globalAlpha = 1;
 
@@ -120,12 +118,19 @@ export class Fallback2DRenderer implements ArcadeRenderer {
             ? '#38bdf8'
             : e.kind === 'rival'
               ? GULAL_INKS[e.colorIndex]
-              : '#334155';
+              : '#1e293b';
       c.beginPath();
-      c.arc(e.x, e.z * 0.45, 0.35, 0, Math.PI * 2);
+      c.arc(e.x, e.z * 0.45, e.kind === 'power' ? 0.42 : 0.34, 0, Math.PI * 2);
       c.fill();
     }
 
+    if (w.slashTimer > 0 || w.boostTimer > 0) {
+      c.strokeStyle = w.slashTimer > 0 ? '#ff3b9a' : '#ffe885';
+      c.lineWidth = 0.1;
+      c.beginPath();
+      c.arc(w.playerX, 1.05, 0.65, 0, Math.PI * 2);
+      c.stroke();
+    }
     c.fillStyle = '#2ec7f6';
     c.beginPath();
     c.moveTo(w.playerX, 0.65);

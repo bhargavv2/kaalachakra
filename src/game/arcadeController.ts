@@ -2,7 +2,12 @@ import { SoundEngine } from '../audio/soundEngine.ts';
 import { createDiwaliRuntime, stepDiwali, tapDiwaliAt, type DiwaliRuntime } from './engines/diwaliEngine.ts';
 import { createHoliRuntime, stepHoli, throwHoliAt, type HoliRuntime } from './engines/holiEngine.ts';
 import { createOnamRuntime, stepOnam, steerOnamLane, type OnamRuntime } from './engines/onamEngine.ts';
-import { createSankrantiRuntime, stepSankranti, type SankrantiRuntime } from './engines/sankrantiEngine.ts';
+import {
+  createSankrantiRuntime,
+  stepSankranti,
+  triggerSankrantiSlash,
+  type SankrantiRuntime,
+} from './engines/sankrantiEngine.ts';
 import { loadProgress, recordRoundOutcome, saveProgress } from './storage.ts';
 import {
   FIXED_DT,
@@ -63,7 +68,6 @@ export class ArcadeController {
   private heldKeys = new Set<string>();
   private pointerDragActive = false;
   private pointerNormX = 0;
-  private pointerNormY = 0;
 
   private accumulator = 0;
   private rafId: number | null = null;
@@ -338,17 +342,34 @@ export class ArcadeController {
     this.emit();
   }
 
-  public setPointerDrag(active: boolean, normX = 0, normY = 0): void {
-    this.pointerDragActive = active;
-    this.pointerNormX = Math.max(-1, Math.min(1, normX));
-    this.pointerNormY = Math.max(-1, Math.min(1, normY));
+  /** Triggers Sankranti Manja Slash Dash (Spacebar / Slash button). */
+  public triggerSankrantiSlash(): void {
+    if ((this.phase !== 'playing' && this.phase !== 'trial') || this.activeGame !== 'sankranti' || !this.sankranti) {
+      return;
+    }
+    this.sound.unlock();
+    const events = triggerSankrantiSlash(this.sankranti);
+    if (events.length > 0) {
+      this.latestEvents = events;
+      this.sound.handleEvents(events);
+      this.emit();
+    }
   }
 
-  public pressButtonSteer(dir: 'L' | 'R' | 'U' | 'D', down: boolean): void {
+  public setPointerDrag(active: boolean, normX = 0, _normY = 0): void {
+    this.pointerDragActive = active;
+    this.pointerNormX = Math.max(-1, Math.min(1, normX));
+  }
+
+  public pressButtonSteer(dir: 'L' | 'R' | 'U' | 'D' | 'SLASH', down: boolean): void {
     if (this.activeGame === 'onam') {
       if (down && (dir === 'L' || dir === 'R')) {
         this.steerOnam(dir === 'L' ? -1 : 1);
       }
+      return;
+    }
+    if (dir === 'SLASH') {
+      if (down) this.triggerSankrantiSlash();
       return;
     }
     const code =
@@ -369,8 +390,14 @@ export class ArcadeController {
     }
     if (this.phase !== 'playing' && this.phase !== 'trial') return;
 
+    if (event.code === 'Space' && this.activeGame === 'sankranti') {
+      event.preventDefault();
+      if (!event.repeat) this.triggerSankrantiSlash();
+      return;
+    }
+
     if (
-      ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'].includes(
+      ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(
         event.code,
       )
     ) {
@@ -450,7 +477,7 @@ export class ArcadeController {
     for (const ev of events) {
       if (
         (this.activeGame === 'holi' && ev.type === 'holi_hit') ||
-        (this.activeGame === 'diwali' && ev.type === 'diya_lit') ||
+        (this.activeGame === 'diwali' && ev.type === 'diwali_shot') ||
         (this.activeGame === 'sankranti' && (ev.type === 'kite_star' || ev.type === 'kite_cut')) ||
         (this.activeGame === 'onam' && ev.type === 'boat_pickup')
       ) {
@@ -477,9 +504,8 @@ export class ArcadeController {
     } else if (this.activeGame === 'diwali' && this.diwali) {
       events = stepDiwali(this.diwali, FIXED_DT);
     } else if (this.activeGame === 'sankranti' && this.sankranti) {
-      const moveX = this.computeMoveAxis('L', 'R');
-      const moveY = this.computeMoveAxis('D', 'U');
-      events = stepSankranti(this.sankranti, { moveX, moveY }, FIXED_DT);
+      const moveX = this.computeMoveX();
+      events = stepSankranti(this.sankranti, { moveX }, FIXED_DT);
     } else if (this.activeGame === 'onam' && this.onam) {
       events = stepOnam(this.onam, FIXED_DT);
     }
@@ -500,20 +526,13 @@ export class ArcadeController {
     }
   }
 
-  private computeMoveAxis(neg: 'L' | 'D', pos: 'R' | 'U'): number {
+  private computeMoveX(): number {
     if (this.pointerDragActive) {
-      if (neg === 'L') return this.pointerNormX * 1.4;
-      return -this.pointerNormY * 1.4;
+      return this.pointerNormX * 1.45;
     }
     const leftHeld = this.heldKeys.has('ArrowLeft') || this.heldKeys.has('KeyA');
     const rightHeld = this.heldKeys.has('ArrowRight') || this.heldKeys.has('KeyD');
-    const downHeld = this.heldKeys.has('ArrowDown') || this.heldKeys.has('KeyS');
-    const upHeld = this.heldKeys.has('ArrowUp') || this.heldKeys.has('KeyW');
-
-    if (neg === 'L' && pos === 'R') {
-      return (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0);
-    }
-    return (upHeld ? 1 : 0) - (downHeld ? 1 : 0);
+    return (rightHeld ? 1 : 0) - (leftHeld ? 1 : 0);
   }
 
   private finishRound(): void {
@@ -523,7 +542,7 @@ export class ArcadeController {
     if (this.activeGame === 'holi' && this.holi) {
       detailLabel = `${this.holi.world.hits} targets popped · Max ${this.holi.maxCombo}× streak`;
     } else if (this.activeGame === 'diwali' && this.diwali) {
-      detailLabel = `${this.diwali.world.totalIgnited} diyas illuminated`;
+      detailLabel = `${this.diwali.world.totalBurst} sky shots burst · Max ${this.diwali.maxCombo}× streak`;
     } else if (this.activeGame === 'sankranti' && this.sankranti) {
       detailLabel = `${this.sankranti.world.starsCollected} stars collected · ${this.sankranti.world.kitesCut} kites cut`;
     } else if (this.activeGame === 'onam' && this.onam) {

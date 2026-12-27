@@ -67,6 +67,33 @@ test.describe('KAALACHAKRA — Festival City Arcade', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Diwali Sky Shots and Sankranti Left/Right + SPACE Slash Dash work smoothly without errors', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('/');
+    await page.fill('[data-input="login-name"]', 'Diya');
+    await page.click('button[type="submit"]');
+
+    await page.click('[data-action="play-diwali"]');
+    await page.click('[data-action="skip-trial"]');
+    await expect(page.locator('.live-callout')).toContainText('Sky Shots');
+    await page.screenshot({ path: 'docs/diwali.png' });
+
+    await page.click('[data-action="lobby"]');
+    await page.click('[data-action="play-sankranti"]');
+    await page.click('[data-action="skip-trial"]');
+    await expect(page.locator('[data-steer="SLASH"]')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.live-callout')).toContainText('SLASH');
+    await page.screenshot({ path: 'docs/sankranti.png' });
+
+    expect(errors).toEqual([]);
+  });
+
   test('Mobile 360x800 layout keeps Practice Banner visible and Onam lane buttons responsive', async ({
     page,
   }) => {

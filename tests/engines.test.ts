@@ -8,7 +8,11 @@ import {
   stepOnam,
   steerOnamLane,
 } from '../src/game/engines/onamEngine.ts';
-import { createSankrantiRuntime, stepSankranti } from '../src/game/engines/sankrantiEngine.ts';
+import {
+  createSankrantiRuntime,
+  stepSankranti,
+  triggerSankrantiSlash,
+} from '../src/game/engines/sankrantiEngine.ts';
 import { FIXED_DT, ROUND_DURATION_SECONDS, createSeededRng } from '../src/game/types.ts';
 
 describe('KAALACHAKRA — Four Festival Engines & Controller', () => {
@@ -51,25 +55,30 @@ describe('KAALACHAKRA — Four Festival Engines & Controller', () => {
     expect(rt.world.hits).toBeGreaterThanOrEqual(1);
   });
 
-  it('Diwali: tapping unlit diyas lights them and scores points', () => {
-    const rt = createDiwaliRuntime(createSeededRng('diwali-test'), 45);
-    const unlit = rt.world.diyas.find((d) => !d.lit)!;
-    expect(unlit).toBeTruthy();
+  it('Diwali: tapping rising Sky Shots bursts fireworks and builds score', () => {
+    const rt = createDiwaliRuntime(createSeededRng('diwali-test'), 30);
+    const rocket = rt.world.rockets.find((r) => r.kind !== 'smoke')!;
+    expect(rocket).toBeTruthy();
 
-    const ev = tapDiwaliAt(rt, unlit.x, unlit.z);
+    const ev = tapDiwaliAt(rt, rocket.x, rocket.z);
     for (let i = 0; i < 30; i++) stepDiwali(rt, FIXED_DT);
-    expect(ev.some((e) => e.type === 'diya_lit')).toBe(true);
+    expect(ev.some((e) => e.type === 'diwali_shot')).toBe(true);
     expect(rt.score).toBeGreaterThan(0);
-    expect(rt.world.litCount).toBeGreaterThan(8);
+    expect(rt.world.totalBurst).toBeGreaterThanOrEqual(1);
   });
 
-  it('Sankranti: kite flies dynamically in wind and collects stars', () => {
-    const rt = createSankrantiRuntime(createSeededRng('sankranti-test'), 45);
-    for (let i = 0; i < 180; i++) {
-      stepSankranti(rt, { moveX: 0.6, moveY: 0.2 }, FIXED_DT);
+  it('Sankranti: kite steers smoothly Left/Right (no vertical Y) and triggers SPACE Slash Dash', () => {
+    const rt = createSankrantiRuntime(createSeededRng('sankranti-test'), 30);
+    const ev = triggerSankrantiSlash(rt);
+    expect(ev.some((e) => e.type === 'kite_slash')).toBe(true);
+    expect(rt.world.slashTimer).toBeGreaterThan(0);
+
+    for (let i = 0; i < 120; i++) {
+      stepSankranti(rt, { moveX: 0.8 }, FIXED_DT);
     }
     expect(rt.world.distance).toBeGreaterThan(10);
     expect(rt.world.playerX).toBeGreaterThan(0);
+    expect(rt.world.playerY).toBe(0);
   });
 
   it('Onam: uses 3 Subway-Surfers lanes (Left, Middle, Right) with single-step lane switching', () => {

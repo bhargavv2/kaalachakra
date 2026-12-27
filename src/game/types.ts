@@ -44,10 +44,10 @@ export const GAME_CATALOG: Readonly<Record<GameId, GameCatalogEntry>> = {
   diwali: {
     id: 'diwali',
     name: 'Diwali',
-    subtitle: 'Light the Night',
-    tagline: 'Tap dark unlit diyas on the palace steps before wind blows them out. Golden diyas ignite neighbors!',
-    controlHint: 'Tap Dark Unlit Diyas',
-    trialInstruction: 'Tap a dark diya with an orange ring to light it!',
+    subtitle: 'Sky Shots',
+    tagline: 'Tap rising Diwali Sky Shots & Golden Chakras over the palace steps for huge chain fireworks!',
+    controlHint: 'Tap Rising Sky Shots',
+    trialInstruction: 'Tap any bright rising Sky Shot Rocket in the night sky!',
     accentHex: '#FFB72B',
     secondaryHex: '#FFF3B0',
   },
@@ -55,9 +55,9 @@ export const GAME_CATALOG: Readonly<Record<GameId, GameCatalogEntry>> = {
     id: 'sankranti',
     name: 'Sankranti',
     subtitle: 'Kite Clash',
-    tagline: 'Fly high above painted rooftops, collect golden stars, swoop over rival kites & dodge dark birds!',
-    controlHint: 'Arrow Keys, WASD, or Drag',
-    trialInstruction: 'Move Left/Right/Up/Down (Arrows or Drag) to touch the Golden Star!',
+    tagline: 'Steer Left & Right to collect spinning Golden Stars and press SPACE to slash rival kites!',
+    controlHint: '← / → + SPACE to Slash Rivals',
+    trialInstruction: 'Move ← / → to catch Golden Stars — press SPACE to Slash!',
     accentHex: '#2EC7F6',
     secondaryHex: '#FFE484',
   },
@@ -105,22 +105,22 @@ export interface HoliWorldState {
   readonly lastCallout: string;
 }
 
-export interface DiyaSlot {
+export interface SkyShotRocket {
   readonly id: number;
+  readonly kind: 'shot' | 'mega' | 'smoke';
   readonly x: number;
-  readonly y: number;
   readonly z: number;
-  readonly lit: boolean;
-  readonly golden: boolean;
-  readonly flameLife: number;
+  readonly speed: number;
+  readonly colorIndex: number;
+  readonly wobblePhase: number;
+  readonly burst: boolean;
 }
 
 export interface DiwaliWorldState {
-  readonly diyas: readonly DiyaSlot[];
-  readonly windActive: number;
-  readonly windDirection: -1 | 1;
-  readonly litCount: number;
-  readonly totalIgnited: number;
+  readonly rockets: readonly SkyShotRocket[];
+  readonly terraceGlow: number;
+  readonly totalBurst: number;
+  readonly misses: number;
   readonly lastCallout: string;
 }
 
@@ -141,6 +141,8 @@ export interface SankrantiWorldState {
   readonly playerX: number;
   readonly playerY: number;
   readonly playerTilt: number;
+  readonly slashTimer: number;
+  readonly slashCooldown: number;
   readonly boostTimer: number;
   readonly invulnTimer: number;
   readonly windGustX: number;
@@ -188,10 +190,11 @@ export interface OnamWorldState {
 export type GameEvent =
   | { readonly type: 'holi_hit'; readonly x: number; readonly y: number; readonly z: number; readonly golden: boolean; readonly combo: number }
   | { readonly type: 'holi_decoy'; readonly x: number; readonly y: number; readonly z: number }
-  | { readonly type: 'diya_lit'; readonly x: number; readonly y: number; readonly z: number; readonly chain: boolean }
-  | { readonly type: 'diya_out'; readonly x: number; readonly y: number; readonly z: number }
+  | { readonly type: 'diwali_shot'; readonly x: number; readonly y: number; readonly z: number; readonly mega: boolean; readonly colorIndex: number }
+  | { readonly type: 'diwali_fizzle'; readonly x: number; readonly y: number; readonly z: number }
   | { readonly type: 'kite_star'; readonly x: number; readonly y: number; readonly z: number; readonly power: boolean }
   | { readonly type: 'kite_cut'; readonly x: number; readonly y: number; readonly z: number }
+  | { readonly type: 'kite_slash'; readonly x: number }
   | { readonly type: 'boat_pickup'; readonly x: number; readonly z: number; readonly boost: boolean }
   | { readonly type: 'overtake'; readonly rank: number }
   | { readonly type: 'hit_hazard'; readonly x: number; readonly y: number; readonly z: number }

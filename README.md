@@ -55,8 +55,8 @@ kaalachakra/
 │   │   ├── arcadeController.ts # Login, Solo/Multiplayer turns, 4-move trial, 120 Hz loop & scores
 │   │   └── engines/
 │   │       ├── holiEngine.ts   # Moving balloons, combo streaks, slow-mo & mud decoys
-│   │       ├── diwaliEngine.ts # 12 palace diyas, night gusts & golden chain waves
-│   │       ├── sankrantiEngine.ts # Kite physics, golden stars, rival cuts & crows
+│   │       ├── diwaliEngine.ts # Rising Sky Shots, smoke decoys & golden chakra firework chains
+│   │       ├── sankrantiEngine.ts # Easy Left/Right kite gliding, SPACE Manja Slash, stars & flapping crows
 │   │       └── onamEngine.ts   # Subway-Surfers 3-lane snake boat racing, lotuses, boosts & AI boats
 │   ├── audio/
 │   │   └── soundEngine.ts      # Procedural Web Audio chimes & celebration fanfare
@@ -91,8 +91,8 @@ kaalachakra/
 | Festival Game | Guided Warm-up & Gameplay | Controls |
 |---|---|---|
 | **Holi — Colour Blast** | Practice popping `4` bright balloons, then score combos (`1×`–`5×`) across moving targets & golden slow-motion orbs while avoiding mud decoys. | Click or Tap balloons |
-| **Diwali — Light the Night** | Practice lighting `4` calm diyas, then tap unlit diyas across three palace steps as wind gusts sweep flames; tap Golden Diyas for chain cascades. | Click or Tap dark diyas |
-| **Sankranti — Kite Clash** | Practice catching `4` stars, then glide over festive rooftops to collect Golden Stars, ride Wind Auras, cut rival kites from above, and dodge crows. | `Arrow Keys`, `WASD`, Drag, or D-pad |
+| **Diwali — Sky Shots** | Practice bursting `4` bright Sky Shots, then tap rising Firework Rockets & Golden Chakras over glowing palace steps (avoiding dark smoke bombs) for multi-rocket chain bursts! | Click or Tap rising Sky Shots |
+| **Sankranti — Kite Clash** | Simple single-plane steering (**no Up/Down**): glide Left/Right to catch spinning 3D Golden Stars & cyan Turbo Rings, weave past flapping crows, and hit **`SPACE`** to slice rival kites cleanly (`Kai Po Che!` resets Slash cooldown!). | `← / →`, `A / D`, Drag + **`SPACE` Slash** |
 | **Onam — Boat Rush** | **Subway-Surfers-style 3 Lanes (`Left` · `Middle` · `Right`)**: Each click/key shifts strictly one lane at a time (`Middle → Right → Middle → Left`). Collect lotus blossoms, ride blue currents, dodge logs, and overtake 3 AI snake boats. | `← / →`, `A / D`, Left/Right Buttons, or Swipe |
 
 4. **Share Your Score or Winner Card**: After a round or Multiplayer Podium finishes, click **Share Score Card** / **Share Winner Card** to download a styled PNG card or copy celebration text.

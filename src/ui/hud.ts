@@ -227,7 +227,7 @@ export class ArcadeHUD {
       s.activeGame === 'onam'
         ? `<footer class="arcade-dock">${button('steer-L', '← Left Lane', 'class="steer-btn glass" data-steer="L"')}<span class="dock-tip glass">Subway-style 3 Lanes · Click Left or Right once</span>${button('steer-R', 'Right Lane →', 'class="steer-btn glass" data-steer="R"')}</footer>`
         : showSteer
-          ? `<footer class="arcade-dock"><div class="kite-pad glass">${button('steer-U', '↑', 'data-steer="U"')}<div class="kite-row">${button('steer-L', '←', 'data-steer="L"')}${button('steer-D', '↓', 'data-steer="D"')}${button('steer-R', '→', 'data-steer="R"')}</div></div><span class="dock-tip glass">${cat.controlHint}</span></footer>`
+          ? `<footer class="arcade-dock">${button('steer-L', '← Left', 'class="steer-btn glass" data-steer="L"')}${button('steer-SLASH', '⚡ Slash (SPACE)', 'class="slash-btn" data-steer="SLASH"')}${button('steer-R', 'Right →', 'class="steer-btn glass" data-steer="R"')}</footer>`
           : `<footer class="arcade-dock"><span class="dock-tip glass">${cat.controlHint}</span></footer>`;
 
     return `
@@ -401,7 +401,6 @@ export class ArcadeHUD {
       s.phase,
       s.activeGame,
       s.mode,
-      s.trialStep,
       s.save.playerName,
       s.save.muted,
       s.save.reducedMotion,
@@ -445,6 +444,17 @@ export class ArcadeHUD {
         feverEl.hidden = !s.feverActive;
       }
 
+      if (s.phase === 'trial') {
+        const badgeEl = this.element.querySelector('.trial-badge');
+        if (badgeEl) {
+          badgeEl.textContent = `Warm-up Practice ${Math.min(s.trialTotal, s.trialStep + 1)} / ${s.trialTotal}`;
+        }
+        const barEl = this.element.querySelector<HTMLElement>('.trial-progress span');
+        if (barEl) {
+          barEl.style.width = `${(s.trialStep / s.trialTotal) * 100}%`;
+        }
+      }
+
       const targetEl = this.element.querySelector<HTMLElement>('[data-stat="target"]');
       if (targetEl) {
         if (s.phase === 'playing' && s.bestToBeat > 0) {
@@ -479,10 +489,23 @@ export class ArcadeHUD {
         if (s.activeGame === 'onam' && s.onam) {
           const laneNames = ['Left', 'Middle', 'Right'];
           extraBox.innerHTML = `Lane <strong data-stat="extra">${laneNames[s.onam.targetLane] ?? 'Middle'}</strong> · Rank <strong>#${s.onam.rank}/4</strong>`;
-        } else if (s.activeGame === 'sankranti') {
-          extraBox.innerHTML = `Shields <strong data-stat="extra">${'❤️'.repeat(s.shields)}</strong>`;
+        } else if (s.activeGame === 'sankranti' && s.sankranti) {
+          extraBox.innerHTML = `Shields <strong data-stat="extra">${'❤️'.repeat(s.shields)}</strong> · Cuts <strong>${s.sankranti.kitesCut}</strong>`;
+          const slashBtn = this.element.querySelector<HTMLButtonElement>('[data-steer="SLASH"]');
+          if (slashBtn) {
+            if (s.sankranti.slashTimer > 0) {
+              slashBtn.textContent = '⚡ SLASHING!';
+              slashBtn.classList.add('is-active');
+            } else if (s.sankranti.slashCooldown > 0) {
+              slashBtn.textContent = `Slash ${s.sankranti.slashCooldown.toFixed(1)}s`;
+              slashBtn.classList.remove('is-active');
+            } else {
+              slashBtn.textContent = '⚡ Slash READY (SPACE)';
+              slashBtn.classList.remove('is-active');
+            }
+          }
         } else if (s.activeGame === 'diwali' && s.diwali) {
-          extraBox.innerHTML = `Lit <strong data-stat="extra">${s.diwali.litCount}/12</strong>`;
+          extraBox.innerHTML = `Bursts <strong data-stat="extra">${s.diwali.totalBurst}</strong>`;
         } else {
           extraBox.innerHTML = `Combo <strong data-stat="extra">${s.combo}×</strong>`;
         }
@@ -671,7 +694,7 @@ export class ArcadeHUD {
     const btn = (event.target as Element).closest<HTMLButtonElement>('[data-steer]');
     if (!btn) return;
     this.heldSteerBtn = btn;
-    const dir = btn.dataset.steer as 'L' | 'R' | 'U' | 'D';
+    const dir = btn.dataset.steer as 'L' | 'R' | 'U' | 'D' | 'SLASH';
     this.controller.pressButtonSteer(dir, true);
   };
 
@@ -692,7 +715,7 @@ export class ArcadeHUD {
 
   private releaseSteer = (): void => {
     if (!this.heldSteerBtn) return;
-    const dir = this.heldSteerBtn.dataset.steer as 'L' | 'R' | 'U' | 'D';
+    const dir = this.heldSteerBtn.dataset.steer as 'L' | 'R' | 'U' | 'D' | 'SLASH';
     this.heldSteerBtn = null;
     if (this.snapshot.activeGame !== 'onam') {
       this.controller.pressButtonSteer(dir, false);

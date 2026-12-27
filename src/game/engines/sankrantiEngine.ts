@@ -7,7 +7,6 @@ import type {
 
 export interface SankrantiInput {
   moveX: number; // -1..1
-  moveY: number; // -1..1
 }
 
 export interface SankrantiRuntime {
@@ -42,16 +41,18 @@ export function createSankrantiRuntime(rng: RngStream, duration: number, trial =
       playerX: 0,
       playerY: 0,
       playerTilt: 0,
+      slashTimer: 0,
+      slashCooldown: 0,
       boostTimer: 0,
       invulnTimer: 0,
-      windGustX: trial ? 0 : 0.35,
+      windGustX: trial ? 0 : 0.28,
       distance: 0,
       entities: [],
       starsCollected: 0,
       kitesCut: 0,
       lastCallout: trial
-        ? 'Practice 1/4: Steer (Arrows or Drag) to catch Golden Stars!'
-        : 'Collect golden stars & swoop behind rival kites!',
+        ? 'Practice 1/4: Steer ← / → into Golden Stars (or press SPACE to Slash)!'
+        : 'Collect Stars & press SPACE right near Rivals for KAI PO CHE!',
     },
   };
   for (let i = 0; i < 4; i++) {
@@ -60,27 +61,40 @@ export function createSankrantiRuntime(rng: RngStream, duration: number, trial =
   return rt;
 }
 
+/** Triggers a 0.55s Golden Manja Slash Dash with a 1.6s cooldown (resets instantly on a Kite Cut!). */
+export function triggerSankrantiSlash(rt: SankrantiRuntime): GameEvent[] {
+  if (rt.world.slashTimer > 0 || rt.world.slashCooldown > 0) return [];
+  rt.world = {
+    ...rt.world,
+    slashTimer: 0.55,
+    slashCooldown: 1.6,
+    lastCallout: '⚡ MANJA SLASH!',
+  };
+  return [{ type: 'kite_slash', x: rt.world.playerX }];
+}
+
 function spawnSkyEntity(rt: SankrantiRuntime, overrideZ?: number): void {
   const progress = Math.min(1, rt.elapsed / rt.duration);
+  const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
   const roll = rt.rng.next();
   const kind: SkyEntity['kind'] = rt.trial
     ? 'star'
     : roll < 0.48
       ? 'star'
-      : roll < 0.58
+      : roll < 0.6
         ? 'power'
-        : roll < 0.8
+        : roll < (rush ? 0.85 : 0.82)
           ? 'rival'
           : 'crow';
 
   const entity: SkyEntity = {
     id: rt.nextId++,
     kind,
-    x: rt.trial ? rt.rng.range(-2.2, 2.2) : rt.rng.range(-3.6, 3.6),
-    y: rt.trial ? rt.rng.range(-0.6, 0.8) : rt.rng.range(-1.4, 1.5),
-    z: overrideZ ?? -10.5,
-    vx: kind === 'rival' ? rt.rng.range(-1.3, 1.3) : 0,
-    vz: (rt.trial ? 3.2 : 4.2 + progress * 2.2) * (kind === 'crow' ? 1.15 : 1),
+    x: rt.trial ? rt.rng.range(-2.3, 2.3) : rt.rng.range(-3.45, 3.45),
+    y: 0, // Flat intuitive Left/Right flight plane — zero confusing Y height offset!
+    z: overrideZ ?? -11.0,
+    vx: kind === 'rival' ? rt.rng.range(-1.25, 1.25) : 0,
+    vz: (rt.trial ? 3.5 : 4.6 + progress * 2.2) * (kind === 'crow' ? 1.1 : 1),
     colorIndex: rt.rng.int(0, 3),
     collected: false,
     nearMissed: false,
@@ -104,66 +118,64 @@ export function stepSankranti(
   rt.windTimer -= dt;
   let windGustX = rt.world.windGustX;
   if (rt.windTimer <= 0) {
-    windGustX = rt.rng.range(-1.1, 1.1);
-    rt.windTimer = rt.rng.range(3.0, 5.2);
+    windGustX = rt.rng.range(-0.75, 0.75);
+    rt.windTimer = rt.rng.range(3.2, 5.2);
   }
 
-  const speedX = 5.4;
-  const speedY = 3.8;
-  const px = Math.max(
-    -3.9,
-    Math.min(3.9, rt.world.playerX + (input.moveX * speedX + windGustX * 0.55) * dt),
-  );
-  const py = Math.max(-1.6, Math.min(1.65, rt.world.playerY + input.moveY * speedY * dt));
-  const targetTilt = -input.moveX * 0.35;
-  const playerTilt = rt.world.playerTilt + (targetTilt - rt.world.playerTilt) * Math.min(1, dt * 10);
+  const slashActive = rt.world.slashTimer > 0;
+  let slashTimer = Math.max(0, rt.world.slashTimer - dt);
+  let slashCooldown = Math.max(0, rt.world.slashCooldown - dt);
+  let boostTimer = Math.max(0, rt.world.boostTimer - dt);
+  let invulnTimer = Math.max(0, rt.world.invulnTimer - dt);
 
-  const boostTimer = Math.max(0, rt.world.boostTimer - dt);
-  const invulnTimer = Math.max(0, rt.world.invulnTimer - dt);
-  const forwardSpeed = boostTimer > 0 ? 1.45 : 1.0;
+  const speedX = slashActive ? 7.2 : 5.8;
+  const px = Math.max(
+    -3.75,
+    Math.min(3.75, rt.world.playerX + (input.moveX * speedX + windGustX * 0.4) * dt),
+  );
+  const targetTilt = -input.moveX * 0.36;
+  const playerTilt = rt.world.playerTilt + (targetTilt - rt.world.playerTilt) * Math.min(1, dt * 12);
+
+  const forwardSpeed = slashActive ? 1.55 : boostTimer > 0 ? 1.45 : 1.0;
 
   rt.spawnTimer -= dt;
   const rush = !rt.trial && (progress > 0.7 || rt.combo >= 4);
-  if (rt.spawnTimer <= 0 && rt.world.entities.length < (rush ? 18 : 14)) {
+  if (rt.spawnTimer <= 0 && rt.world.entities.length < (rush ? 17 : 13)) {
     spawnSkyEntity(rt);
-    if (rush && rt.rng.next() < 0.45) {
-      spawnSkyEntity(rt, -11.9);
-    }
-    rt.spawnTimer = rush ? 0.28 : Math.max(0.32, 0.7 - progress * 0.3);
+    if (rush && rt.rng.next() < 0.4) spawnSkyShotCluster(rt);
+    rt.spawnTimer = rush ? 0.28 : Math.max(0.32, 0.68 - progress * 0.28);
   }
 
   let starsCollected = rt.world.starsCollected;
   let kitesCut = rt.world.kitesCut;
   let lastCallout = rt.world.lastCallout;
-  const magnetRadius = boostTimer > 0 ? 2.15 : 0.98;
+  const magnetRadius = boostTimer > 0 ? 2.25 : slashActive ? 1.45 : 1.0;
 
   const nextEntities: SkyEntity[] = [];
   for (const e of rt.world.entities) {
     if (e.collected) continue;
     let ex = e.x + e.vx * dt;
     let vx = e.vx;
-    if (Math.abs(ex) > 3.85) {
+    if (Math.abs(ex) > 3.65) {
       vx = -vx;
-      ex = Math.sign(ex) * 3.85;
+      ex = Math.sign(ex) * 3.65;
     }
     const ez = e.z + e.vz * forwardSpeed * dt;
-    if (ez > 5.5) continue;
+    if (ez > 5.2) continue;
 
-    // Gentle star magnet pull while golden wind aura is active
     if (boostTimer > 0 && (e.kind === 'star' || e.kind === 'power')) {
       const dxm = px - ex;
       const dzm = 2.1 - ez;
-      if (Math.hypot(dxm, dzm) < 2.8) {
-        ex += dxm * dt * 4.2;
+      if (Math.hypot(dxm, dzm) < 3.0) {
+        ex += dxm * dt * 4.5;
       }
     }
 
     const dx = Math.abs(ex - px);
-    const dy = Math.abs(e.y - py);
-    const dz = ez - 2.1; // Player hovers near z = 2.1
-    const dist2d = Math.hypot(dx, dy);
+    const dz = ez - 2.1;
+    const hitWindow = e.kind === 'star' || e.kind === 'power' ? magnetRadius : slashActive ? 1.25 : 0.75;
 
-    if (Math.abs(dz) < 0.72 && dist2d < (e.kind === 'star' || e.kind === 'power' ? magnetRadius : 0.78)) {
+    if (Math.abs(dz) < (slashActive ? 1.05 : 0.72) && dx < hitWindow) {
       if (e.kind === 'star' || e.kind === 'power') {
         rt.combo += 1;
         rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
@@ -172,26 +184,32 @@ export function stepSankranti(
         rt.score += gained;
         starsCollected += 1;
         if (isPower) {
-          lastCallout = `WIND AURA! Magnet + Speed (+${gained})`;
+          boostTimer = 5.5;
+          lastCallout = `TURBO RING! Magnet + Shield (+${gained})`;
         } else {
           lastCallout = `Golden Star +${gained}`;
         }
-        events.push({ type: 'kite_star', x: ex, y: e.y, z: ez, power: isPower });
-        if (isPower) {
-          rt.world = { ...rt.world, boostTimer: 6.0 };
-        }
+        events.push({ type: 'kite_star', x: ex, y: 0, z: ez, power: isPower });
         continue;
       }
 
-      // Rival kite: cutting from slightly higher or centered beats rival, crow hurts!
-      if (e.kind === 'rival' && (py >= e.y - 0.15 || boostTimer > 0)) {
+      if (e.kind === 'rival' && (slashActive || boostTimer > 0)) {
         rt.combo += 2;
         rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
-        const gained = 220;
+        const gained = 250 + Math.min(4, Math.floor(rt.combo / 3)) * 30;
         rt.score += gained;
         kitesCut += 1;
-        lastCallout = `KITE CUT! +${gained}`;
-        events.push({ type: 'kite_cut', x: ex, y: e.y, z: ez });
+        // Instant Slash Cooldown Reset on Kite Cut!
+        slashCooldown = 0;
+        lastCallout = `KAI PO CHE! +${gained} · Slash Refreshed!`;
+        events.push({ type: 'kite_cut', x: ex, y: 0, z: ez });
+        continue;
+      }
+
+      if (e.kind === 'crow' && (slashActive || boostTimer > 0)) {
+        rt.score += 80;
+        lastCallout = 'Crow Dodged with Manja Shield! +80';
+        events.push({ type: 'kite_cut', x: ex, y: 0, z: ez });
         continue;
       }
 
@@ -199,9 +217,12 @@ export function stepSankranti(
         rt.combo = 0;
         rt.shields = Math.max(0, rt.shields - 1);
         rt.score = Math.max(0, rt.score - 80);
-        lastCallout = `Thread tangle! ${rt.shields} shields left`;
-        events.push({ type: 'hit_hazard', x: ex, y: e.y, z: ez });
-        rt.world = { ...rt.world, invulnTimer: 1.25 };
+        invulnTimer = 1.2;
+        lastCallout =
+          e.kind === 'rival'
+            ? `Rival tangled you! Press SPACE to slice! (${rt.shields} left)`
+            : `Crow strike! ${rt.shields} shields left`;
+        events.push({ type: 'hit_hazard', x: ex, y: 0, z: ez });
         continue;
       }
     } else if (
@@ -209,12 +230,12 @@ export function stepSankranti(
       (e.kind === 'rival' || e.kind === 'crow') &&
       ez > 2.35 &&
       ez < 3.1 &&
-      dist2d < 1.32
+      dx < 1.35
     ) {
       rt.combo += 1;
       rt.maxCombo = Math.max(rt.maxCombo, rt.combo);
       rt.score += 65;
-      lastCallout = 'ADRENALINE NEAR MISS! +65';
+      lastCallout = 'CLOSE SWOOP! +65';
       nextEntities.push({ ...e, x: ex, z: ez, vx, nearMissed: true });
       continue;
     }
@@ -225,10 +246,12 @@ export function stepSankranti(
   rt.world = {
     ...rt.world,
     playerX: px,
-    playerY: py,
+    playerY: 0,
     playerTilt,
-    boostTimer: events.some((ev) => ev.type === 'kite_star' && ev.power) ? 6.0 : boostTimer,
-    invulnTimer: events.some((ev) => ev.type === 'hit_hazard') ? 1.25 : invulnTimer,
+    slashTimer,
+    slashCooldown,
+    boostTimer,
+    invulnTimer,
     windGustX,
     distance: rt.world.distance + dt * 18 * forwardSpeed,
     entities: nextEntities,
@@ -238,4 +261,23 @@ export function stepSankranti(
   };
 
   return events;
+}
+
+function spawnSkyShotCluster(rt: SankrantiRuntime): void {
+  const star: SkyEntity = {
+    id: rt.nextId++,
+    kind: 'star',
+    x: rt.rng.range(-3.2, 3.2),
+    y: 0,
+    z: -12.4,
+    vx: 0,
+    vz: 5.2,
+    colorIndex: 1,
+    collected: false,
+    nearMissed: false,
+  };
+  rt.world = {
+    ...rt.world,
+    entities: [...rt.world.entities, star],
+  };
 }
