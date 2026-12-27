@@ -268,11 +268,19 @@ export class GameHUD {
         : "Preserve this path for the next take";
     this.element
       .querySelectorAll<HTMLButtonElement>(
-        '[data-direction], [data-action="wait"], [data-action="interact"], [data-action="restart"], [data-action="pause"]',
+        '[data-direction], [data-action="wait"], [data-action="restart"], [data-action="pause"]',
       )
       .forEach((el) => {
         el.disabled = s.phase !== "playing";
       });
+    const interactBtn = this.element.querySelector<HTMLButtonElement>('[data-action="interact"]');
+    if (interactBtn) {
+      const atStation = s.sim.actors[s.sim.activeRole]?.atStation === true;
+      interactBtn.disabled = s.phase !== "playing" || !atStation;
+      interactBtn.title = atStation
+        ? "Toggle courtyard mechanism"
+        : "Reach your festival station to activate";
+    }
   }
 
   private onClick = (event: MouseEvent): void => {

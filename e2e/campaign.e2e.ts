@@ -136,4 +136,57 @@ test.describe('KAALACHAKRA full campaign and resilience', () => {
     await page.screenshot({ path: 'docs/mobile.png' });
     expect(errors).toEqual([]);
   });
+
+  test('handles forced WebGL2 failure, blocked storage, and 5 restarts cleanly', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+
+    await page.addInitScript(() => {
+      const origGetContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (
+        this: HTMLCanvasElement,
+        type: string,
+        ...args: unknown[]
+      ) {
+        if (type === 'webgl2' || type === 'webgl') {
+          return null;
+        }
+        return origGetContext.apply(this, [type, ...args] as Parameters<typeof origGetContext>);
+      } as typeof origGetContext;
+
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('Blocked', 'SecurityError');
+        },
+      });
+    });
+
+    await page.goto('/');
+    await expect(page.getByText('Simplified view · WebGL2 unavailable')).toBeVisible();
+    await page.getByRole('button', { name: 'Reduced Motion' }).click();
+    await page.getByRole('button', { name: 'Begin', exact: true }).click();
+    await waitForText(page, 'You • Holi');
+
+    // Five consecutive restarts produce no errors or stranded state
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForTimeout(190);
+      await page.keyboard.press('KeyR');
+      await page.waitForTimeout(100);
+    }
+
+    // Complete Holi path after 5 restarts and seal echo
+    await moveSteps(page, 'ArrowLeft', 3);
+    await page.keyboard.press('Space');
+    await waitForText(page, 'You • Diwali');
+
+    // Undo restores Holi cleanly
+    await page.keyboard.press('Backspace');
+    await waitForText(page, 'You • Holi');
+
+    expect(errors).toEqual([]);
+  });
 });

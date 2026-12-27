@@ -178,7 +178,8 @@ export class CourtyardScene implements CourtyardRenderer {
     this.ambient.color.copy(this.rim.color).lerp(new THREE.Color(0xfff0d5), .75);
     (this.scene.fog as THREE.Fog).color.copy(this.sky);
     this.effects.update(s, dt, reduced, this.options.lowQuality);
-    this.quadrants.forEach((q, i) => { q.material.emissiveIntensity = s.phase === 'finale' ? 1.3 : i < s.progress.completedChapters.length ? .9 : .02; });
+    const litCount = s.progress.completedChapters.includes(3) ? 4 : s.progress.completedChapters.length;
+    this.quadrants.forEach((q, i) => { q.material.emissiveIntensity = s.phase === 'finale' ? 1.3 : i < litCount ? .9 : .02; });
     const open = [s.sim.eastGateOpen, s.sim.northGateOpen, s.sim.southGateOpen];
     this.gateBars.forEach((bars, i) => {
       bars.scale.y = open[i] ? .08 : 1;

@@ -126,9 +126,10 @@ export class Fallback2DRenderer implements CourtyardRenderer {
       if (i === 3) for (let j = 0; j < 32; j++) this.ellipse(x + Math.cos(j * 2.4) * (.12 + j % 4 * .055), z + Math.sin(j * 2.4) * (.12 + j % 4 * .055), .055, .045, j % 2 ? '#ffc457' : '#ec84a2');
     });
     c.lineWidth = .03; this.ellipse(0, 0, .44, .44, '#dcb77b');
+    const litCount = s.progress.completedChapters.includes(3) ? 4 : s.progress.completedChapters.length;
     for (let i = 0; i < 4; i++) {
       c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, .38, i * Math.PI / 2 + .05, (i + 1) * Math.PI / 2 - .05); c.closePath();
-      c.globalAlpha = s.phase === 'finale' || i < s.progress.completedChapters.length ? 1 : .25; c.fillStyle = INKS[i]; c.fill();
+      c.globalAlpha = s.phase === 'finale' || i < litCount ? 1 : .25; c.fillStyle = INKS[i]; c.fill();
     }
     c.globalAlpha = 1;
     if (s.chapter.hasMirror) {
