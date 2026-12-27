@@ -123,7 +123,7 @@ export class GameHUD {
           `class="chapter-card" aria-pressed="${this.selected === id}"`,
         );
       },
-    ).join("")}</div>${this.settings()}${button("begin", "Begin", 'class="primary begin"')}</section>`;
+    ).join("")}</div>${this.settings()}${button("begin", "Begin", 'class="primary begin"')}<p class="byline">Developed by Bhargav Tanguturi</p></section>`;
   }
 
   private play(briefing = false): string {
@@ -177,7 +177,7 @@ export class GameHUD {
         button("restart-chapter", "Replay Chapter");
     } else {
       title = "Every season, together";
-      content = `<div class="festival-union">${(["holi", "diwali", "sankranti", "onam"] as const).map((role) => `<span style="color:${ROLE_METADATA[role].palette.primary}">${festivalObject3D(role)}</span>`).join("")}</div>${starDisplay}<p>Four festival echoes. One living memory.</p><p>Holi’s colour recalls spring; Diwali’s lamps carry light. Sankranti kites meet the winter sky; Onam blossoms welcome the harvest.</p><details class="how"><summary>Credits</summary><p>KAALACHAKRA · Courtyard of Four Seasons</p><p>A tribute to colour, lamps, kites, and floral carpets, inspired by Holi, Diwali, Sankranti, and Onam.</p></details>`;
+      content = `<div class="festival-union">${(["holi", "diwali", "sankranti", "onam"] as const).map((role) => `<span style="color:${ROLE_METADATA[role].palette.primary}">${festivalObject3D(role)}</span>`).join("")}</div>${starDisplay}<p>Four festival echoes. One living memory.</p><p>Holi’s colour recalls spring; Diwali’s lamps carry light. Sankranti kites meet the winter sky; Onam blossoms welcome the harvest.</p><details class="how"><summary>Credits</summary><p><strong>Developed by Bhargav Tanguturi</strong></p><p>KAALACHAKRA · Courtyard of Four Seasons</p><p>A tribute to colour, lamps, kites, and floral carpets, inspired by Holi, Diwali, Sankranti, and Onam.</p></details>`;
       actions =
         button("title", "Chapter Select") +
         button("again", "Play Again", 'class="primary"');

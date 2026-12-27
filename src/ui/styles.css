@@ -799,6 +799,13 @@ button[data-recommended="true"] {
   width: 100%;
   margin-top: 2px;
 }
+.byline {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 11px;
+  color: #6a6370;
+  letter-spacing: 0.04em;
+}
 .modal-sheet h1 {
   font-weight: 450;
   font-size: 30px;
