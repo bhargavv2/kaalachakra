@@ -1,90 +1,91 @@
 /// <reference types="vite/client" />
-import "./ui/styles.css";
-import { SoundEngine } from "./audio/soundEngine.ts";
-import { GameController } from "./game/controller.ts";
-import type { RoleId } from "./game/state.ts";
-import { GameHUD } from "./ui/hud.ts";
-import { Backdrop3D } from "./view/backdrop3d.ts";
-import { createCourtyardRenderer } from "./view/index.ts";
+import './ui/styles.css';
+import { SoundEngine } from './audio/soundEngine.ts';
+import { ArcadeController } from './game/arcadeController.ts';
+import type { GameId } from './game/types.ts';
+import { ArcadeHUD } from './ui/hud.ts';
+import { Backdrop3D } from './view/backdrop3d.ts';
+import { createArcadeRenderer } from './view/index.ts';
 
-const app = document.querySelector<HTMLDivElement>("#app");
-if (!app) throw new Error("KAALACHAKRA requires an #app mount point.");
+const app = document.querySelector<HTMLDivElement>('#app');
+if (!app) throw new Error('KAALACHAKRA requires #app root.');
 
-const backdrop = document.createElement("div");
-backdrop.className = "festival-backdrop";
-backdrop.setAttribute("aria-hidden", "true");
+const params = new URLSearchParams(window.location.search);
+const sharedDailySeed = params.get('daily');
+
+const backdrop = document.createElement('div');
+backdrop.className = 'festival-backdrop';
+backdrop.setAttribute('aria-hidden', 'true');
 backdrop.innerHTML =
-  (["holi", "diwali", "sankranti", "onam"] as const)
+  (['holi', 'diwali', 'sankranti', 'onam'] as const)
     .map(
-      (role) =>
-        `<div class="bg-layer bg-${role}" style="background-image:url('./backgrounds/${role}.jpg')"></div>`,
+      (game) =>
+        `<div class="bg-layer bg-${game}" style="background-image:url('./backgrounds/${game}.jpg')"></div>`,
     )
-    .join("") + '<div class="bg-scrim"></div>';
+    .join('') + '<div class="bg-scrim"></div>';
 app.append(backdrop);
 
-const stage = document.createElement("div");
-stage.className = "canvas-stage";
-stage.tabIndex = 0;
-stage.setAttribute("role", "region");
-stage.setAttribute(
-  "aria-label",
-  "Festival courtyard. Use arrow keys or WASD to move.",
-);
+const stage = document.createElement('div');
+stage.className = 'canvas-stage';
+stage.setAttribute('role', 'region');
+stage.setAttribute('aria-label', 'KAALACHAKRA interactive festival 3D arena');
 app.append(stage);
 
 const sound = new SoundEngine();
-const controller = new GameController({ soundEngine: sound });
-const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
-if (motionPreference.matches) controller.setReducedMotion(true);
+const controller = new ArcadeController({
+  soundEngine: sound,
+  initialSeed: sharedDailySeed ?? undefined,
+});
+
+const motionPref = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (motionPref.matches) controller.setReducedMotion(true);
+
 let snapshot = controller.getSnapshot();
 let lowQuality = false;
-let titleVisible = snapshot.phase === "title";
-let spotlightRole: RoleId = "holi";
+let spotlightGame: GameId = 'holi';
 let disposed = false;
 
 const backdrop3d = new Backdrop3D(backdrop, {
   lowQuality,
-  reducedMotion: snapshot.reducedMotion || motionPreference.matches,
+  reducedMotion: snapshot.save.reducedMotion || motionPref.matches,
 });
 if (backdrop3d.active) {
-  backdrop.dataset.mode3d = "true";
+  backdrop.dataset.mode3d = 'true';
 }
 
-const renderer = createCourtyardRenderer(stage, {
+const renderer = createArcadeRenderer(stage, {
   lowQuality,
-  reducedMotion: snapshot.reducedMotion || motionPreference.matches,
+  reducedMotion: snapshot.save.reducedMotion || motionPref.matches,
 });
 
-if (renderer.mode === "canvas2d") {
-  const notice = document.createElement("p");
-  notice.className = "fallback-notice";
-  notice.textContent = "Simplified view · WebGL2 unavailable";
+if (renderer.mode === 'canvas2d') {
+  const notice = document.createElement('p');
+  notice.className = 'fallback-notice';
+  notice.textContent = 'Simplified view · WebGL2 unavailable';
   app.append(notice);
 }
 
 const updateQuality = (): void => {
   const opts = {
     lowQuality,
-    reducedMotion: snapshot.reducedMotion || motionPreference.matches,
+    reducedMotion: snapshot.save.reducedMotion || motionPref.matches,
   };
   renderer.setQuality(opts);
   backdrop3d.setQuality(opts);
 };
-const hud = new GameHUD(app, controller, {
-  onQualityChange(value) {
-    lowQuality = value;
+
+const hud = new ArcadeHUD(app, controller, {
+  onQualityChange(val) {
+    lowQuality = val;
     updateQuality();
   },
-  onTitleChange(value) {
-    titleVisible = value;
-    if (value) sound.setPaused(true);
-  },
-  onSpotlightChange(role) {
-    spotlightRole = role;
+  onSpotlightChange(game) {
+    spotlightGame = game;
   },
 });
+
 const unsubscribe = controller.subscribe((next) => {
-  const motionChanged = snapshot.reducedMotion !== next.reducedMotion;
+  const motionChanged = snapshot.save.reducedMotion !== next.save.reducedMotion;
   snapshot = next;
   if (motionChanged) updateQuality();
 });
@@ -96,125 +97,79 @@ const resize = (): void => {
 };
 const observer = new ResizeObserver(resize);
 observer.observe(stage);
-window.addEventListener("resize", resize);
-motionPreference.addEventListener("change", updateQuality);
+window.addEventListener('resize', resize);
+motionPref.addEventListener('change', updateQuality);
 resize();
 
-const onPointerMove = (event: PointerEvent): void => {
-  if (!backdrop3d.active || window.innerWidth === 0 || window.innerHeight === 0) return;
-  const nx = (event.clientX / window.innerWidth) * 2 - 1;
-  const ny = (event.clientY / window.innerHeight) * 2 - 1;
-  backdrop3d.onPointerMove(nx, ny);
-};
-window.addEventListener("pointermove", onPointerMove, { passive: true });
-
-// Route gameplay shortcuts only while the courtyard is active. Native controls
-// retain Space, arrows, and Enter for keyboard navigation in every overlay.
-const onKeyDown = (event: KeyboardEvent): void => {
-  if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented)
-    return;
-  const playing =
-    snapshot.phase === "playing" && !titleVisible && !hud.isTitleVisible;
-  if (!playing) {
-    if (
-      event.code === "Escape" &&
-      snapshot.phase === "paused" &&
-      !hud.isTitleVisible
-    )
-      controller.resume();
-    return;
-  }
-  const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest('input, textarea, select, [contenteditable="true"]'))
-    return;
-  if (
-    event.code === "Space" &&
-    target?.closest("button, summary") &&
-    !target?.closest(".dpad, .wait, .interact")
-  )
-    return;
-  if (event.code === "Space" || event.code.startsWith("Arrow"))
-    event.preventDefault();
-  if (
-    event.code === "Space" &&
-    (!snapshot.sim.actors[snapshot.sim.activeRole]?.atStation ||
-      snapshot.sim.activeRoleIndex === snapshot.chapter.roles.length - 1 ||
-      (snapshot.sim.activeRole === "diwali" &&
-        snapshot.chapter.hasMirror &&
-        snapshot.sim.mirrorDirection !== "north") ||
-      (snapshot.sim.activeRole === "sankranti" &&
-        snapshot.chapter.hasKiteLine &&
-        snapshot.sim.kiteLine !== "long"))
-  )
-    return;
-  if (event.code === "Period") {
-    event.preventDefault();
-    if (!event.repeat) {
-      controller.clearInputs();
-      controller.queueCommand(".");
-    }
-    return;
-  }
-  if (/^(Arrow(Up|Down|Left|Right)|Key[WASD])$/.test(event.code))
-    stage.focus({ preventScroll: true });
-  controller.handleKeyDown(event);
-};
-const unlockSound = (): void => {
+// Interactive Canvas Pointer / Touch / Drag
+let pointerDownOnStage = false;
+stage.addEventListener('pointerdown', (ev) => {
   sound.unlock();
-};
-app.addEventListener("pointerdown", unlockSound);
-app.addEventListener("keydown", unlockSound);
-controller.mount();
-// The controller owns its loop and lifecycle; the UI narrows its keydown scope.
-window.removeEventListener("keydown", controller.handleKeyDown);
-window.addEventListener("keydown", onKeyDown);
+  pointerDownOnStage = true;
+  if (snapshot.activeGame === 'holi' || snapshot.activeGame === 'diwali') {
+    const pt = renderer.pickGroundPoint(ev.clientX, ev.clientY);
+    if (pt) controller.handleWorldClick(pt.x, pt.z);
+  } else {
+    const rect = stage.getBoundingClientRect();
+    const nx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ny = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+    controller.setPointerDrag(true, nx, ny);
+  }
+});
 
-let lastTimestamp: number | null = null;
-let frameId = 0;
-const frame = (timestamp: number): void => {
-  if (disposed) return;
-  const dt =
-    lastTimestamp === null
-      ? 0
-      : Math.min(0.1, Math.max(0, (timestamp - lastTimestamp) / 1000));
-  lastTimestamp = timestamp;
-  backdrop3d.update(
-    snapshot.phase,
-    snapshot.sim.activeRole,
-    titleVisible || hud.isTitleVisible,
-    dt,
-    spotlightRole,
-  );
-  renderer.update(snapshot, dt);
-  frameId = requestAnimationFrame(frame);
+window.addEventListener('pointermove', (ev) => {
+  if (backdrop3d.active && window.innerWidth > 0 && window.innerHeight > 0) {
+    backdrop3d.onPointerMove(
+      (ev.clientX / window.innerWidth) * 2 - 1,
+      (ev.clientY / window.innerHeight) * 2 - 1,
+    );
+  }
+  if (pointerDownOnStage && (snapshot.activeGame === 'sankranti' || snapshot.activeGame === 'onam')) {
+    const rect = stage.getBoundingClientRect();
+    const nx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ny = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+    controller.setPointerDrag(true, nx, ny);
+  }
+});
+
+const stopDrag = (): void => {
+  if (!pointerDownOnStage) return;
+  pointerDownOnStage = false;
+  controller.setPointerDrag(false);
 };
-frameId = requestAnimationFrame(frame);
+window.addEventListener('pointerup', stopDrag);
+window.addEventListener('pointercancel', stopDrag);
+
+app.addEventListener('pointerdown', () => sound.unlock());
+app.addEventListener('keydown', () => sound.unlock());
+controller.mount();
+
+if (sharedDailySeed) {
+  controller.startDailyChallenge(sharedDailySeed);
+}
+
+let lastTs: number | null = null;
+let rafId = 0;
+const renderLoop = (ts: number): void => {
+  if (disposed) return;
+  const dt = lastTs === null ? 0 : Math.min(0.1, Math.max(0, (ts - lastTs) / 1000));
+  lastTs = ts;
+  backdrop3d.update(snapshot.phase, snapshot.activeGame, dt, spotlightGame);
+  renderer.update(snapshot, dt);
+  rafId = requestAnimationFrame(renderLoop);
+};
+rafId = requestAnimationFrame(renderLoop);
 
 function destroy(): void {
   if (disposed) return;
   disposed = true;
-  cancelAnimationFrame(frameId);
+  cancelAnimationFrame(rafId);
   observer.disconnect();
-  window.removeEventListener("resize", resize);
-  window.removeEventListener("pointermove", onPointerMove);
-  window.removeEventListener("keydown", onKeyDown);
-  window.removeEventListener("pagehide", onPageHide);
-  motionPreference.removeEventListener("change", updateQuality);
-  app?.removeEventListener("pointerdown", unlockSound);
-  app?.removeEventListener("keydown", unlockSound);
+  window.removeEventListener('resize', resize);
   unsubscribe();
   hud.destroy();
   controller.destroy();
   backdrop3d.dispose();
   renderer.dispose();
-  app?.replaceChildren();
 }
-function onPageHide(event: PageTransitionEvent): void {
-  if (event.persisted) {
-    controller.pause();
-    return;
-  }
-  destroy();
-}
-window.addEventListener("pagehide", onPageHide);
 if (import.meta.hot) import.meta.hot.dispose(destroy);

@@ -1,10 +1,34 @@
 import * as THREE from 'three';
-import type { GamePhase, RoleId } from '../game/state.ts';
-import { disposeTree } from './scene.ts';
-import { COLORS, GULAL_PALETTE, ROLES, frameDelta } from './effects.ts';
+import { GAME_IDS, type GameId, type ScreenPhase } from '../game/types.ts';
+
+const FESTIVAL_COLORS = [0xf43f8e, 0xffb72b, 0x2ec7f6, 0x2cd493] as const;
+const SPARKLE_PALETTE = [0xf43f8e, 0xfbbf24, 0x22d3ee, 0xa855f7] as const;
+
+export function disposeThreeTree(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    if (mesh.material) {
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        materials.add(m);
+      }
+    }
+  });
+  for (const m of materials) {
+    for (const v of Object.values(m)) {
+      if (v instanceof THREE.Texture) textures.add(v);
+    }
+    m.dispose();
+  }
+  geometries.forEach((g) => g.dispose());
+  textures.forEach((t) => t.dispose());
+}
 
 interface PanelEntry {
-  readonly role: RoleId;
+  readonly game: GameId;
   readonly group: THREE.Group;
   readonly frameMat: THREE.MeshStandardMaterial;
   readonly imageMat: THREE.MeshBasicMaterial;
@@ -26,8 +50,8 @@ function createCurvedPlane(width: number, height: number, curveDepth: number): T
 }
 
 /**
- * Renders the four illustrated festival backdrops (Holi, Diwali, Sankranti, Onam)
- * on 3D perspective planes with depth parallax, flush brass frames, and floating particles.
+ * Renders the four illustrated festival backdrops on curved 3D perspective panels
+ * with interactive gallery spotlighting in the lobby and full-bleed stage depth in play.
  */
 export class Backdrop3D {
   readonly active: boolean;
@@ -93,13 +117,12 @@ export class Backdrop3D {
 
       const loader = new THREE.TextureLoader();
 
-      ROLES.forEach((role, i) => {
+      GAME_IDS.forEach((game, i) => {
         const group = new THREE.Group();
-        const tex = loader.load(`./backgrounds/${role}.jpg`);
+        const tex = loader.load(`./backgrounds/${game}.jpg`);
         tex.colorSpace = THREE.SRGBColorSpace;
         this.textures.push(tex);
 
-        // Curved 3D image plane and flush curved brass border matching the exact curvature
         const imageGeo = createCurvedPlane(7.2, 4.05, 0.28);
         const imageMat = new THREE.MeshBasicMaterial({
           map: tex,
@@ -111,8 +134,8 @@ export class Backdrop3D {
         const frameGeo = createCurvedPlane(7.38, 4.21, 0.28);
         const frameMat = new THREE.MeshStandardMaterial({
           color: 0xd99b38,
-          emissive: COLORS[i],
-          emissiveIntensity: 0.25,
+          emissive: FESTIVAL_COLORS[i],
+          emissiveIntensity: 0.28,
           metalness: 0.55,
           roughness: 0.3,
           transparent: true,
@@ -125,7 +148,7 @@ export class Backdrop3D {
         this.scene.add(group);
 
         this.panels.push({
-          role,
+          game,
           group,
           frameMat,
           imageMat,
@@ -135,7 +158,6 @@ export class Backdrop3D {
         });
       });
 
-      // Floating 3D festival dust & embers drifting in front of the 3D paintings
       const pCount = 140;
       this.particlePos = new Float32Array(pCount * 3);
       this.particleSpeeds = new Float32Array(pCount);
@@ -145,7 +167,7 @@ export class Backdrop3D {
         this.particlePos[i * 3 + 1] = (Math.random() - 0.5) * 10;
         this.particlePos[i * 3 + 2] = 1.5 + Math.random() * 5.2;
         this.particleSpeeds[i] = 0.25 + Math.random() * 0.45;
-        new THREE.Color(GULAL_PALETTE[i % 4]).toArray(pColors, i * 3);
+        new THREE.Color(SPARKLE_PALETTE[i % 4]).toArray(pColors, i * 3);
       }
       const pGeo = new THREE.BufferGeometry();
       pGeo.setAttribute('position', new THREE.BufferAttribute(this.particlePos, 3));
@@ -199,9 +221,9 @@ export class Backdrop3D {
     this.renderer.setSize(w, h, false);
   }
 
-  update(phase: GamePhase, activeRole: RoleId, isTitle: boolean, dt: number, spotlightRole: RoleId | null = null): void {
+  update(phase: ScreenPhase, activeGame: GameId, dt: number, spotlightGame: GameId | null = null): void {
     if (this.disposed || !this.renderer || !this.active) return;
-    dt = frameDelta(dt);
+    dt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
     if (!this.reducedMotion && phase !== 'paused') {
       this.time += dt;
     }
@@ -211,57 +233,48 @@ export class Backdrop3D {
     this.pointer.x += (this.pointer.tx - this.pointer.x) * lerpFactor;
     this.pointer.y += (this.pointer.ty - this.pointer.y) * lerpFactor;
 
-    // Gentle 3D camera parallax orbit
-    const camX = this.reducedMotion ? 0 : this.pointer.x * 0.65 + Math.sin(t * 0.35) * 0.28;
-    const camY = this.reducedMotion ? 0.15 : 0.15 - this.pointer.y * 0.4 + Math.cos(t * 0.3) * 0.16;
+    const camX = this.reducedMotion ? 0 : this.pointer.x * 0.6 + Math.sin(t * 0.35) * 0.25;
+    const camY = this.reducedMotion ? 0.15 : 0.15 - this.pointer.y * 0.35 + Math.cos(t * 0.3) * 0.14;
     this.camera.position.set(camX, camY, 9.2);
     this.camera.lookAt(0, 0, -1.5);
 
-    const isGallery = isTitle || phase === 'finale';
-    const activeIdx = ROLES.indexOf(activeRole);
-    const spotlightIdx = spotlightRole ? ROLES.indexOf(spotlightRole) : -1;
+    const isGallery = phase === 'lobby' || phase === 'summary';
+    const activeIdx = GAME_IDS.indexOf(activeGame);
+    const spotlightIdx = spotlightGame ? GAME_IDS.indexOf(spotlightGame) : -1;
 
-    // Cover-scale computation so the active stage backdrop fills 100% of any viewport edge-to-edge
     const visHeight = 2 * 9.6 * Math.tan((48 * Math.PI) / 360);
     const visWidth = visHeight * this.camera.aspect;
     const coverScale = Math.max(visHeight / 4.05, visWidth / 7.2) * 1.12;
 
     this.panels.forEach((panel, i) => {
       if (isGallery) {
-        // 3D Panorama Gallery keeping all 4 flush-framed paintings (including Sankranti) clearly visible beside the dialog
         const compact = this.camera.aspect < 1.1;
-        const xOffsets = compact ? [-1.8, 1.8, -1.8, 1.8] : [-0.45, 5.1, -0.35, 5.1];
-        const yOffsets = compact ? [2.5, 2.5, -2.5, -2.5] : [2.15, 2.1, -2.15, -2.1];
-        const zOffsets = [-1.4, -1.0, -1.4, -1.1];
-        const yawOffsets = compact ? [0.28, -0.28, 0.18, -0.3] : [0.22, -0.28, 0.22, -0.28];
-        const pitchOffsets = [-0.08, -0.07, 0.08, 0.07];
+        const xOffsets = compact ? [-1.9, 1.9, -1.9, 1.9] : [-4.8, 4.8, -4.8, 4.8];
+        const yOffsets = compact ? [2.5, 2.5, -2.5, -2.5] : [2.25, 2.25, -2.25, -2.25];
+        const zOffsets = [-1.6, -1.6, -1.6, -1.6];
+        const yawOffsets = [0.24, -0.24, 0.24, -0.24];
+        const pitchOffsets = [-0.08, -0.08, 0.08, 0.08];
         const sway = this.reducedMotion ? 0 : Math.sin(t * 0.7 + i * 1.4) * 0.1;
         const highlighted = i === spotlightIdx;
 
-        panel.targetPos.set(
-          xOffsets[i],
-          yOffsets[i] + sway,
-          zOffsets[i] + (highlighted ? 0.95 : 0),
-        );
-        panel.targetRot.set(pitchOffsets[i] * (highlighted ? 0.55 : 1), yawOffsets[i] * (highlighted ? 0.65 : 1), 0);
-        const baseScale = compact ? 0.48 : 0.68;
-        const s = highlighted ? baseScale * 1.16 : baseScale;
+        panel.targetPos.set(xOffsets[i], yOffsets[i] + sway, zOffsets[i] + (highlighted ? 1.1 : 0));
+        panel.targetRot.set(pitchOffsets[i] * (highlighted ? 0.5 : 1), yawOffsets[i] * (highlighted ? 0.6 : 1), 0);
+        const baseScale = compact ? 0.48 : 0.78;
+        const s = highlighted ? baseScale * 1.15 : baseScale;
         panel.targetScale.set(s, s, s);
-        panel.frameMat.emissiveIntensity += ((highlighted ? 0.7 : 0.25) - panel.frameMat.emissiveIntensity) * lerpFactor;
-        panel.imageMat.opacity += ((highlighted ? 1 : 0.92) - panel.imageMat.opacity) * lerpFactor;
-        panel.frameMat.opacity += ((highlighted ? 1 : 0.94) - panel.frameMat.opacity) * lerpFactor;
+        panel.frameMat.emissiveIntensity += ((highlighted ? 0.75 : 0.25) - panel.frameMat.emissiveIntensity) * lerpFactor;
+        panel.imageMat.opacity += ((highlighted ? 0.98 : 0.72) - panel.imageMat.opacity) * lerpFactor;
+        panel.frameMat.opacity += ((highlighted ? 0.98 : 0.78) - panel.frameMat.opacity) * lerpFactor;
       } else if (i === activeIdx) {
-        // Active festival curved 3D backdrop covers the full stage edge-to-edge with subtle 3D parallax
-        const swayY = this.reducedMotion ? 0 : Math.sin(t * 0.45) * 0.04;
-        const swayYaw = this.reducedMotion ? 0 : Math.sin(t * 0.3) * 0.025 + this.pointer.x * 0.03;
+        const swayY = this.reducedMotion ? 0 : Math.sin(t * 0.4) * 0.03;
+        const swayYaw = this.reducedMotion ? 0 : Math.sin(t * 0.28) * 0.02 + this.pointer.x * 0.025;
         panel.targetPos.set(0, swayY, -0.4);
         panel.targetRot.set(0.02, swayYaw, 0);
         panel.targetScale.set(coverScale, coverScale, coverScale);
-        panel.frameMat.emissiveIntensity += (0.35 - panel.frameMat.emissiveIntensity) * lerpFactor;
-        panel.imageMat.opacity += (0.96 - panel.imageMat.opacity) * lerpFactor;
-        panel.frameMat.opacity += (0.96 - panel.frameMat.opacity) * lerpFactor;
+        panel.frameMat.emissiveIntensity += (0.28 - panel.frameMat.emissiveIntensity) * lerpFactor;
+        panel.imageMat.opacity += (0.85 - panel.imageMat.opacity) * lerpFactor;
+        panel.frameMat.opacity += (0.85 - panel.frameMat.opacity) * lerpFactor;
       } else {
-        // Keep inactive festival panels hidden during gameplay so no edge rectangles peek behind borders
         panel.targetPos.set(0, 0, -8);
         panel.targetRot.set(0, 0, 0);
         panel.targetScale.set(0.5, 0.5, 0.5);
@@ -276,7 +289,6 @@ export class Backdrop3D {
       panel.group.scale.lerp(panel.targetScale, lerpFactor);
     });
 
-    // Drift 3D sparkles across Z depth
     if (!this.reducedMotion && this.particlePos.length > 0 && phase !== 'paused') {
       const activeParticles = this.lowQuality ? 60 : 140;
       this.particles.geometry.setDrawRange(0, activeParticles);
@@ -298,7 +310,7 @@ export class Backdrop3D {
     if (this.disposed) return;
     this.disposed = true;
     this.textures.forEach((t) => t.dispose());
-    disposeTree(this.scene);
+    disposeThreeTree(this.scene);
     this.scene.clear();
     if (this.renderer) {
       this.renderer.dispose();

@@ -1,6 +1,6 @@
-import type { RoleId } from "../game/state.ts";
+import type { GameId } from "../game/types.ts";
 
-const ICONS: Record<RoleId | "crest", string> = {
+const ICONS: Record<GameId | "crest", string> = {
   holi: `<svg viewBox="0 0 28 28" aria-hidden="true"><defs><radialGradient id="h3" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#ff9cd2"/><stop offset="55%" stop-color="#f43f8e"/><stop offset="100%" stop-color="#9d174d"/></radialGradient></defs><path d="M14 3.2c5.4 5.9 8.2 10.6 8.2 14.2a8.2 8.2 0 1 1-16.4 0c0-3.6 2.8-8.3 8.2-14.2z" fill="url(#h3)" stroke="#ffd6ec" stroke-width="1.2"/><circle cx="11.2" cy="14.5" r="2.1" fill="#fff3c4" opacity=".85"/><circle cx="17.2" cy="18.2" r="1.4" fill="#38bdf8"/></svg>`,
   diwali: `<svg viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="d3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fde68a"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/></linearGradient></defs><path d="M14 3.5c2.8 3.2 4 5.5 4 7.3a4 4 0 1 1-8 0c0-1.8 1.2-4.1 4-7.3z" fill="#fff3b0" stroke="#f59e0b" stroke-width="1"/><path d="M4.5 16.5h19c-.9 4.5-4.8 7.5-9.5 7.5s-8.6-3-9.5-7.5z" fill="url(#d3)" stroke="#fef08a" stroke-width="1.1"/></svg>`,
   sankranti: `<svg viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="s3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="60%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0369a1"/></linearGradient></defs><path d="M14 2.8 23.5 12 14 21.2 4.5 12Z" fill="url(#s3)" stroke="#fef08a" stroke-width="1.2"/><path d="M14 2.8v18.4M4.5 12h19" stroke="#ffe082" stroke-width="1"/><path d="M14 21.2c2.2 1.8 2.2 3.4 0 5.3" fill="none" stroke="#f472b6" stroke-width="1.8" stroke-linecap="round"/></svg>`,
@@ -8,7 +8,7 @@ const ICONS: Record<RoleId | "crest", string> = {
   crest: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-opacity=".5"/><path d="M20 4 23.8 16.2 36 20 23.8 23.8 20 36 16.2 23.8 4 20 16.2 16.2Z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="20" cy="20" r="3.4" fill="currentColor"/></svg>`,
 };
 
-const OBJECTS_3D: Record<RoleId, string> = {
+const OBJECTS_3D: Record<GameId, string> = {
   holi: `<svg viewBox="0 0 72 64" class="obj3d obj-holi" aria-hidden="true">
     <defs>
       <linearGradient id="thali" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fde68a"/><stop offset="55%" stop-color="#d97706"/><stop offset="100%" stop-color="#78350f"/></linearGradient>
@@ -65,5 +65,5 @@ const OBJECTS_3D: Record<RoleId, string> = {
   </svg>`,
 };
 
-export const icon = (name: RoleId | "crest"): string => ICONS[name];
-export const festivalObject3D = (role: RoleId): string => OBJECTS_3D[role];
+export const icon = (name: GameId | "crest"): string => ICONS[name];
+export const festivalObject3D = (game: GameId): string => OBJECTS_3D[game];

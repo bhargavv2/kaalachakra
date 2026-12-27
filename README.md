@@ -2,9 +2,9 @@
 
 > **Playable Release**: [https://kaalachakra-chi.vercel.app](https://kaalachakra-chi.vercel.app)
 
-![KAALACHAKRA Opening Courtyard](docs/opening.png)
+![KAALACHAKRA 3D Festival Boards Lobby](docs/opening.png)
 
-**KAALACHAKRA** is a deterministic 3D temporal-echo puzzle game set in a quiet courtyard of memory. Record a Holi dancer painting a courtyard stencil, replay that movement while lighting a Diwali brass lamp, fly a Sankranti kite into the refracted beam, and row an Onam blossom boat across its reflection—uniting all four echoes for two continuous seconds to illuminate the central mandala.
+**KAALACHAKRA — Festival City Arcade** brings four seasonal celebrations into one desktop and mobile 3D arcade platform. Select any festival board—or compete across all four in **Championship**, **Family Pass & Play**, and seeded **Daily Challenge** modes—set inside lively cities filled with cheering crowds, palace terraces, painted rooftops, and palm-lined Kerala backwaters.
 
 ---
 
@@ -12,21 +12,20 @@
 
 ```mermaid
 flowchart LR
-  Input["Keyboard / Pointer / Touch"] --> Controller["GameController (Fixed 60 Hz Loop)"]
-  Controller -->|"Command every 10 ticks"| Step["Pure Simulation Engine (src/game/step.ts)"]
-  Step -->|"Before-state snapshot"| Gates["Gate & Station Evaluation"]
-  Step --> Tapes["Tape Recorder & Persistence (src/game/tapes.ts)"]
-  Step --> BFS["BFS Path Coach (src/game/levels.ts)"]
-  Controller -->|"SimulationSnapshot + VisualEvents"| Scene["Three.js Courtyard + Backdrop3D / Canvas 2D Fallback"]
-  Controller -->|"Audio triggers & role voices"| Audio["Web Audio SoundEngine"]
-  Controller -->|"Reactive HUD state"| UI["Accessible HUD, Briefing & Controls"]
+  UI["3D Board Lobby & Touch/Key Input"] --> Controller["ArcadeController (Fixed 60 Hz Loop)"]
+  Controller --> Holi["holiEngine.ts (Targets, Combos & Slow-Mo)"]
+  Controller --> Diwali["diwaliEngine.ts (Wind Gusts & Chain Diyas)"]
+  Controller --> Sankranti["sankrantiEngine.ts (Flight, Stars & Kite Cuts)"]
+  Controller --> Onam["onamEngine.ts (River AI Boats & Overtakes)"]
+  Controller --> Storage["storage.ts (Best Scores, Daily Seeds & Trophies)"]
+  Controller --> Scene["ArcadeScene3D + Backdrop3D / Canvas 2D Fallback"]
+  Controller --> Audio["Web Audio SoundEngine"]
 ```
 
-### Simulation & Rendering Invariants
-- **Fixed 60 Hz Determinism**: `requestAnimationFrame` accumulates frame deltas clamped to `100 ms` and steps `1/60 s` ticks (`3600` ticks / `360` command slots per **60-second** take). Frame rate (`30 fps`, `60 fps`, or `120 fps`) never alters puzzle timing.
-- **Snapshot Gate Resolution**: At every command boundary (`tick % 10 === 9`), all roles resolve simultaneously against the same `before` snapshot of station occupancy, mirror orientation, and kite-line state. Locked gates block entry only; echoes pass through one another freely.
-- **Dual-Stage WebGL2 Pipeline + Graceful Fallback**: A perspective Three.js gallery (`Backdrop3D`) renders behind a transparent orthographic Three.js courtyard (`CourtyardScene`) on desktop and mobile. If WebGL2 is unavailable, the view drops cleanly to **Canvas 2D** + **CSS 3D** perspective layers without reloading.
-- **Two-Second Harmony**: Completing any chapter requires every active role in that chapter to occupy its illuminated festival station simultaneously for `120` consecutive ticks (`2.0 s`), resetting immediately if an actor steps off.
+### Architecture & Engineering Highlights
+- **Four Independent Engines Under One Shared Architecture**: Each festival runs a pure headless state runtime (`src/game/engines/`) driven by a unified fixed-`60 Hz` loop (`MAX_FRAME_DT = 0.1s`) in `ArcadeController`.
+- **Dual-Stage WebGL2 Rendering + Canvas 2D Fallback**: `Backdrop3D` renders curved brass-framed 3D paintings with pointer parallax in depth behind `ArcadeScene3D` (3D city squares, palace balconies, rooftop skylines, river snake boats, cheering spectators, and dynamic particle bursts), with automatic fallback to `Fallback2DRenderer` if WebGL2 is unavailable.
+- **Deterministic Seeded PRNG (`mulberry32`)**: Daily Challenges (`FEST-YYYYMMDD`) and shareable invite links (`?daily=...`) produce identical target waves, wind gusts, and river spawns across devices.
 
 ### Repository & Module Organization
 
@@ -35,119 +34,84 @@ kaalachakra/
 ├── index.html                  # Application shell and document metadata
 ├── package.json                # Dependencies and npm scripts (dev, test, build, e2e)
 ├── tsconfig.json               # Strict TypeScript compiler configuration
-├── vite.config.ts              # Vite bundler and static asset pipeline
-├── playwright.config.ts        # End-to-end Playwright runner configuration
+├── vite.config.ts              # Vite production bundler configuration
+├── playwright.config.ts        # Playwright end-to-end test configuration
 ├── LICENSE                     # MIT License
-├── CREDITS.md                  # Cultural inspirations and technical attributions
-├── README.md                   # Project architecture, guide, and documentation
+├── CREDITS.md                  # Cultural inspirations and libraries
+├── README.md                   # Architecture, gameplay guide, and documentation
 ├── public/
 │   ├── favicon.svg             # Four-season mandala icon
-│   └── backgrounds/            # 16:9 festival backdrop artwork (holi, diwali, sankranti, onam)
+│   └── backgrounds/            # 16:9 festival backdrop artworks (holi, diwali, sankranti, onam)
 ├── src/
-│   ├── main.ts                 # App lifecycle, resize handling, scoped shortcuts, RAF loop
+│   ├── main.ts                 # Lifecycle, resize, raycast picking, drag/key bindings, RAF loop
 │   ├── game/
-│   │   ├── state.ts            # Typed simulation state, grid constants, events, and save schema
-│   │   ├── levels.ts           # Chapters I–III, festival metadata, and BFS shortest-path planner
-│   │   ├── step.ts             # Pure deterministic step, relic collection, and gate logic
-│   │   ├── tapes.ts            # Echo tape padding, sealing, arrival slots, kaalachakra:v1 save
-│   │   └── controller.ts       # Fixed-timestep loop, rewind playback, and input buffering
+│   │   ├── types.ts            # Shared state interfaces, catalog, PRNG, and achievement schemas
+│   │   ├── storage.ts          # Safe versioned persistence (kaalachakra:v2), scores, trophies
+│   │   ├── arcadeController.ts # Fixed 60 Hz orchestrator, modes, and turn/round state machine
+│   │   └── engines/
+│   │       ├── holiEngine.ts   # Moving balloons, combo streaks, slow-mo bursts, mud decoys
+│   │       ├── diwaliEngine.ts # 12 palace diyas, accelerating night wind, golden chain waves
+│   │       ├── sankrantiEngine.ts # Sky kite flight, wind gusts, stars, rival cuts, crows
+│   │       └── onamEngine.ts   # 5-lane snake boat racing, lotus flowers, boosts, AI rivals
 │   ├── audio/
-│   │   └── soundEngine.ts      # Procedural Web Audio synthesizer and tactile festival SFX
+│   │   └── soundEngine.ts      # Event-driven procedural Web Audio SFX synthesizer
 │   ├── view/
-│   │   ├── types.ts            # Renderer interface contract
-│   │   ├── index.ts            # WebGL2 / Canvas 2D factory with automatic fallback
-│   │   ├── backdrop3d.ts       # Perspective Three.js 3D curved mural gallery & parallax
-│   │   ├── scene.ts            # Orthographic Three.js 7x7 courtyard, pillars, and dancers
-│   │   ├── effects.ts          # 3D path arrows, relic pools, mirror beam, kites, ripples, embers
-│   │   └── fallback2d.ts       # Canvas 2D courtyard renderer
+│   │   ├── types.ts            # Unified renderer contract with ground picking
+│   │   ├── index.ts            # WebGL2 / Canvas 2D factory with fallback
+│   │   ├── backdrop3d.ts       # Perspective 3D gallery & full-bleed festival murals
+│   │   ├── arcadeScene.ts      # Three.js 3D city scenes, cheering crowds, boats & particles
+│   │   └── fallback2d.ts       # Canvas 2D multi-game renderer
 │   └── ui/
-│       ├── hud.ts              # Title selector, Continue briefing, 60s timeline, dock, modals
-│       ├── icons.ts            # Layered 3D-styled SVG festival emblems and UI icons
-│       └── styles.css          # Responsive luminous glass UI and accessible focus states
+│       ├── hud.ts              # 3D Game Boards lobby, Family/Trophies tabs, HUD & podium modals
+│       ├── icons.ts            # Layered 3D SVG festival emblems
+│       └── styles.css          # Responsive festive desktop/mobile theme
 ├── tests/
-│   └── simulation.test.ts      # 19 Vitest engine, BFS coach, timer, and storage resilience tests
+│   └── engines.test.ts         # 10 Vitest specs covering all 4 engines, modes & persistence
 ├── e2e/
-│   ├── start.e2e.ts            # Start briefing, Continue gate, and pause smoke verification
-│   └── campaign.e2e.ts         # Full 3-chapter campaign, Sankranti, mobile & WebGL2 fallback E2E
-└── docs/                       # Verified desktop and mobile gameplay screenshots
+│   └── arcade.e2e.ts           # Playwright verification across desktop, mobile & WebGL2 fallback
+└── docs/                       # Verified screenshots across lobby and all 4 games
 ```
 
 ---
 
 ## How to Play
 
-1. **Choose a Season & Chapter on the Title Screen**:
-   - All three chapters (`I`, `II`, and `III`) are unlocked from launch.
-   - Clicking a festival's 3D emblem (`Holi`, `Diwali`, `Sankranti`, or `Onam`) spotlights its 3D gallery card and reveals its role lore—selecting **Sankranti** jumps straight to Chapter II, and selecting **Onam** jumps to Chapter III.
-   - Choose **Guided** (default shortest-path arrows) or toggle it off for **Pure Puzzle (+20% Score bonus)**.
-2. **Preview Courtyard Arrows & Click `Continue`**:
-   - Pressing **Begin** opens the 3D courtyard with the **60.0s countdown paused** so you can inspect the golden floor arrows pointing toward your first target column and the pulsing directional key in the dock.
-   - Click **`Continue`** to start the 60-second timer and take control.
-3. **Gather Festival Offerings & Seal Your Echo**:
-   - Move around the carved 7×7 pillars (`WASD`, Arrow Keys, or tap/hold the D-Pad; press `.` to Wait a beat).
-   - Collect both offerings for the active festival before stepping onto its station plinth.
-   - On **Diwali** (`E`: Rotate Mirror North in Chapters II–III) and **Sankranti** (`E`: Extend Kite Line in Chapter III), activate the mechanism before **Seal Echo (`Space`)** unlocks so later roles can cross locked gates.
-4. **Rewind, Layer Echoes & Hold 2-Second Harmony**:
-   - Pressing `Space` records your path (`SealedTape`), rewinds time to `0s`, and lets your next festival play alongside your replayed echoes.
-   - Once the chapter's final role reaches its plinth while all earlier echoes occupy theirs simultaneously for **2.0 seconds**, the central mandala illuminates and awards **1–3 stars** plus your **Resonance Score**.
+1. **Select a Mode & Festival from the 3D Boards Lobby**:
+   - **Quick Play**: Click **`Play`** on any of the four interactive 3D festival boards to jump straight in.
+   - **Championship (All 4)**: Play all four festivals sequentially and compete for the highest combined score.
+   - **Family Pass & Play**: Choose 2–4 players and take turns on the same device using a shared deterministic seed.
+   - **Daily Challenge**: Compete on today’s seeded festival lineup (`FEST-YYYYMMDD`) and share your seed link with friends.
+2. **Play Every Festival with Simple, Direct Controls**:
 
-### Controls & Shortcuts
-
-| Action | Keyboard | Screen / Touch |
+| Festival Game | Objective & Special Features | Controls |
 |---|---|---|
-| Move | `WASD` or Arrow Keys | Directional pad (supports press-and-hold) |
-| Start After Preview | `Enter` or Click | **Continue** button |
-| Wait (let echoes advance) | `.` (Period) | **Wait** button |
-| Rotate Mirror / Extend Kite | `E` | **Rotate Mirror (E)** / **Extend Kite (E)** |
-| Seal Echo & Rewind | `Space` | **Seal Echo** button (unlocks when ready at station) |
-| Undo Last Echo | `Backspace` | **Undo** button |
-| Restart Take | `R` | **Restart** button |
-| Mute / Unmute Audio | `M` | **Mute** button |
-| Pause / Resume | `Esc` | **Pause** / **Resume** button |
+| **Holi — Colour Blast** | Throw balloons at moving targets across the plaza. Build up to **5× combos**, hit golden orbs for slow-motion bursts, and avoid dark decoys (`-75`). | Click or Tap moving targets |
+| **Diwali — Light the Night** | Re-ignite dark palace diyas before accelerating wind waves blow them out. Tap **Golden Diyas** for chain-lighting cascades! | Click or Tap dark unlit diyas |
+| **Sankranti — Kite Clash** | Fly your kite above painted rooftops, grab **Golden Stars** & Wind Aura magnets, cut rival kites from above (`+220`), and dodge crows. | `Arrow Keys`, `WASD`, or Mouse/Touch Drag |
+| **Onam — Boat Rush** | Steer your Kerala snake boat down palm-lined backwaters, collect lotus flowers, hit blue current boosts, dodge logs, and overtake 3 AI rival boats! | `← / →`, `A / D`, Drag Left/Right, or Steer buttons |
 
 ---
 
-## How the 3D Backgrounds & Courtyard Change Level After Level
+## How the 3D Backgrounds & Worlds Change Level After Level
 
-Rather than static wallpapers, `Backdrop3D` (`src/view/backdrop3d.ts`) and `CourtyardScene` (`src/view/scene.ts`) dynamically transform lighting, 3D backdrop geometry, props, and soundtrack voices across every screen, chapter, and active festival:
-
-| Screen / Progression State | 3D Backdrop Gallery (`Backdrop3D`) | Courtyard Lighting, Mandala & Props |
-|---|---|---|
-| **Title & Finale Screens** | All **4** curved, brass-trimmed 3D paintings (`holi`, `diwali`, `sankranti`, `onam`) float in an angled panoramic gallery with pointer-driven 3D camera orbit and drifting colored embers. Clicking a festival tile brings that mural forward with an emissive halo. | Central 4-quadrant mandala reflects completed chapters (`Finale` lights and rotates all 4 quadrants continuously with a celebratory particle burst). |
-| **Chapter I • Powder and Flame** | Transitions smoothly into a full-viewport curved 3D backdrop matching the active role: warm magenta/gold gulal courtyard during **Holi**, transitioning to lantern-lit stone archways during **Diwali**. | Introduces the west gulal brazier + pichkari cannons and east lamp prism; collecting offerings lights each dancer's matching mandala quadrant as they lock onto stations. |
-| **Chapter II • Turn the Light** | Cycles **Holi → Diwali → Sankranti**, sweeping in the **Sankranti** winter kite skyline (`sankranti.jpg`) when the third echo begins. | Adds spinning firki spools and northern kites; Diwali rotates the brass mirror north (`E`) to project a dual-layer light beam opening North Gate `(0, -2)`. |
-| **Chapter III • Four Seasons at Once** | Cycles all four full-bleed 3D paintings (**Holi → Diwali → Sankranti → Onam**), culminating in the emerald-and-gold **Onam** Pookalam lagoon mural (`onam.jpg`). | Unlocks the shimmering south lotus water strip, rising wave crests, instanced Pookalam petals, and all three synchronized elemental gates before the 2-second four-quadrant mandala bloom. |
-
----
-
-## Festival Inspiration & Elemental Mechanics
-
-| Festival Echo | Courtyard Station | Signature Offerings | Elemental Handoff |
-|---|---|---|---|
-| **Holi** | West Brazier `(-3, 0)` | 2× Gulal Bowls | Ignites powder stencil rings that unlock the **East Gate `(2, 0)`** |
-| **Diwali** | East Prism `(3, 0)` | 2× Golden Diyas | Rotates the brass prism North (`E`) to refract light opening **North Gate `(0, -2)`** |
-| **Sankranti** | North Pavilion `(0, -3)` | 2× Firki Spools | Extends the kite line (`E`) to cast a wind shadow opening **South Gate `(0, 2)`** |
-| **Onam** | South Landing `(0, 3)` | 2× Lotus Blossoms | Rows across the lotus canal to trigger concentric ripples and **2.0s Harmony** |
-
----
-
-## Gameplay Highlights & Accessibility
-
-- **Live BFS Column Arrows & Move Coach**: Computes real-time shortest walkable paths (`computeNextMovePlan`) around pillars and gates, projecting animated 3D arrow chevrons along courtyard tiles plus glowing UI button cues—or turn **Guided** off for a **Pure Puzzle (+20% score)** challenge.
-- **Forgiving 60-Second Takes & Recovery**: Running out of time preserves all sealed echoes with one-click **Retry Take**, **Undo Last Echo**, or **Restart Chapter**. Best stars and high scores persist safely under `localStorage` (`kaalachakra:v1`) with strict schema validation and private-browsing guards.
-- **Responsive & Accessible UX**: Touch targets `>= 44 px` keep the central courtyard clear on both portrait mobile (`360×800`) and desktop (`1366×768`), paired with `aria-live` status announcements, keyboard focus trapping in modals, **Reduced Motion** mode, **Low Quality** mode, and silent **AudioContext** fallback.
+- **Desktop 3D Boards Lobby & Summary**: `Backdrop3D` displays all four curved, brass-framed 3D festival paintings behind the selection lobby with pointer parallax and floating sparkles; hovering any game board elevates its matching mural forward.
+- **Festival Switching During Play**:
+  - **Holi Plaza**: Swaps in the sunlit Gulal courtyard mural behind an open city marketplace lined with colorful awnings and bouncing cheering spectators.
+  - **Diwali Palace Steps**: Shifts to golden-lantern twilight walls as stepped temple tiers fill with lantern-holding citizens and warm flickering flames.
+  - **Sankranti Skyline**: Sweeps in the open sky vista above scrolling Jaipur-style terraced rooftops with cheering rooftop kiters and spinning kites.
+  - **Onam Backwaters**: Transitions into rich Kerala lagoon florals framing emerald water waves, palm-lined village banks, cheering flag-wavers, and racing snake boats.
 
 ---
 
 ## Screenshots
 
-| Landing & 3D Festival Gallery | Two-Echo Courtyard (Chapter I) |
-|---|---|
-| ![Opening screen](docs/opening.png) | ![Two echoes](docs/echoes.png) |
-
-| Four-Season Harmony (Chapter III) | Finale Celebration | Mobile Portrait (`360×800`) |
+| 3D Game Boards Lobby | Holi — Colour Blast | Diwali — Light the Night |
 |---|---|---|
-| ![Chapter III](docs/chapter-three.png) | ![Finale](docs/finale.png) | ![Mobile view](docs/mobile.png) |
+| ![Lobby](docs/opening.png) | ![Holi](docs/holi.png) | ![Diwali](docs/diwali.png) |
+
+| Sankranti — Kite Clash | Onam — Boat Rush | Mobile Portrait (`360×800`) |
+|---|---|---|
+| ![Sankranti](docs/sankranti.png) | ![Onam](docs/onam.png) | ![Mobile](docs/mobile.png) |
 
 ---
 
@@ -160,11 +124,11 @@ Rather than static wallpapers, `Backdrop3D` (`src/view/backdrop3d.ts`) and `Cour
 ### Commands
 
 ```bash
-npm ci                 # Install dependencies from package-lock.json
-npm run dev            # Start local Vite development server
-npm test               # Run Vitest deterministic engine & resilience suite (19 tests)
-npm run build          # Type-check with tsc --noEmit and build production bundle
-npm run e2e            # Run Playwright end-to-end suite against production preview (4 specs)
+npm ci                 # Install dependencies cleanly
+npm run dev            # Start Vite development server
+npm test               # Run Vitest unit suite (10 tests covering engines, modes & storage)
+npm run build          # Type-check with tsc --noEmit and bundle for production
+npm run e2e            # Run Playwright end-to-end verification (3 specs across desktop, mobile & fallback)
 npm run preview        # Preview the production bundle locally
 ```
 
@@ -172,4 +136,4 @@ npm run preview        # Preview the production bundle locally
 
 ## Browser Compatibility & Credits
 - **Verified Targets**: Desktop Chromium (`1366×768`) and Mobile Chromium (`360×800`) with WebGL2 enabled as well as forced Canvas 2D fallback (`getContext('webgl2') -> null`) and blocked storage modes.
-- **Attribution & License**: See [CREDITS.md](CREDITS.md) and [LICENSE](LICENSE) (MIT).
+- **Author & License**: Developed by **Bhargav Tanguturi**. See [CREDITS.md](CREDITS.md) and [LICENSE](LICENSE) (MIT).
